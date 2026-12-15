@@ -1,0 +1,68 @@
+- name: Alaska employees pay UI too (0.5% up to $54,200)
+  input:
+    pay_date: 2026-04-10
+    frequency: biweekly
+    work_state: AK
+    earnings: [{code: regular, amount: "2000"}]
+    w4: {filing_status: single}
+  expect:
+    AK_SUI_EE: "10.00"
+    AK_SUI/employer: "20.00"     # 1.0% default rate
+
+- name: Alaska employee UI stops at the wage base
+  input:
+    pay_date: 2026-10-09
+    frequency: biweekly
+    work_state: AK
+    earnings: [{code: regular, amount: "2000"}]
+    w4: {filing_status: single}
+    ytd_wages: {AK_SUI_EE: "53700", AK_SUI: "53700"}
+  expect:
+    AK_SUI_EE: "2.50"
+    AK_SUI/employer: "5.00"
+
+- name: Washington, 60 employees, 2026 PFML split and WA Cares
+  derivation: |
+    PFML 3,000 x 1.13% = 33.90; employee 71.43% = 24.21; employer 28.57% = 9.69
+    WA Cares 3,000 x 0.58% = 17.40
+  input:
+    pay_date: 2026-06-05
+    frequency: biweekly
+    work_state: WA
+    earnings: [{code: regular, amount: "3000", hours: "80"}]
+    w4: {filing_status: single}
+    employer: {state_employee_count: 60, sui_rate: "0.012", lni_employer_hourly: "0.90", lni_employee_hourly: "0.25"}
+  expect:
+    WA_PFML: "24.21"
+    WA_PFML/employer: "9.69"
+    WA_CARES: "17.40"
+    WA_SUI/employer: "36.00"     # client's assigned 1.2%
+    WA_LNI: "20.00"              # 80 h x 0.25
+    WA_LNI/employer: "72.00"     # 80 h x 0.90
+
+- name: Washington small employer (<50) pays no employer PFML; exempt employee pays no WA Cares
+  derivation: 2027 PFML 3,000 x 1.2% = 36.00; employee 70.7% = 25.45
+  input:
+    pay_date: 2027-02-05
+    frequency: biweekly
+    work_state: WA
+    earnings: [{code: regular, amount: "3000"}]
+    w4: {filing_status: single}
+    exemptions: [WA_CARES]
+    employer: {state_employee_count: 12}
+  expect:
+    WA_PFML: "25.45"
+    WA_PFML/employer: null
+    WA_CARES: null
+
+- name: WA PFML stops at the Social Security wage base
+  input:
+    pay_date: 2026-12-18
+    frequency: biweekly
+    work_state: WA
+    earnings: [{code: regular, amount: "3000"}]
+    w4: {filing_status: single}
+    ytd_wages: {WA_PFML: "184000"}
+    employer: {state_employee_count: 60}
+  expect:
+    WA_PFML: "4.04"              # 500 x 1.13% x 71.43% = 4.0358

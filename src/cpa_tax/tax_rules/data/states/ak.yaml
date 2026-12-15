@@ -1,0 +1,24 @@
+# Alaska: no state income tax. Employers AND employees pay unemployment insurance.
+rules:
+  - jurisdiction: AK
+    code: AK_SUI
+    name: Alaska unemployment insurance (employer)
+    payer: employer
+    method: percent_capped
+    rate_source: client      # each employer has an assigned rate; default below is the new-employer rate
+    versions:
+      - effective_from: 2026-01-01
+        params: {employer_rate: 0.010, wage_base: 54200}
+        citations:
+          - {title: "Alaska DOLWD, UI tax rates and taxable wage base", url: "https://dol.alaska.gov/estax/faq/WagesDeductions.htm"}
+          - {title: "2027 SUTA wage bases by state (Payroll Detective, compiled from state agencies)", url: "https://www.payrolldetective.com/payroll-tax/2027-suta-wage-bases"}
+  - jurisdiction: AK
+    code: AK_SUI_EE
+    name: Alaska unemployment insurance (employee)
+    payer: employee
+    method: percent_capped
+    versions:
+      - effective_from: 2026-01-01
+        params: {employee_rate: 0.005, wage_base: 54200}
+        citations:
+          - {title: "Alaska DOLWD, wages and deductions FAQ (employee rate 0.50%)", url: "https://dol.alaska.gov/estax/faq/WagesDeductions.htm"}

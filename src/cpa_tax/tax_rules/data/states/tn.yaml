@@ -1,0 +1,14 @@
+# Tennessee: no tax on wages. Unemployment insurance only.
+rules:
+  - jurisdiction: TN
+    code: TN_SUI
+    name: Tennessee unemployment insurance
+    payer: employer
+    method: percent_capped
+    rate_source: client      # each employer has an assigned rate; default below is the new-employer rate
+    versions:
+      - effective_from: 2026-01-01
+        params: {employer_rate: 0.027, wage_base: 7000}
+        citations:
+          - {title: "TN Dept. of Labor and Workforce Development, UI premium rates", url: "https://www.tn.gov/workforce/employers/tax-and-wage-reports.html"}
+          - {title: "2027 SUTA wage bases by state (Payroll Detective, compiled from state agencies)", url: "https://www.payrolldetective.com/payroll-tax/2027-suta-wage-bases"}

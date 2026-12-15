@@ -1,0 +1,66 @@
+- name: Social Security stops at the 2026 wage base ($184,500)
+  derivation: YTD 183,000; this check 5,000; only 1,500 is under the base. 1,500 x 6.2% = 93.00
+  input:
+    pay_date: 2026-11-20
+    frequency: biweekly
+    work_state: TX
+    earnings: [{code: regular, amount: "5000"}]
+    w4: {filing_status: single}
+    ytd_wages: {SS: "183000", MEDICARE: "183000", FUTA: "7000", TX_SUI: "9000"}
+  expect:
+    SS: "93.00"
+    SS/employer: "93.00"
+    MEDICARE: "72.50"
+    FUTA/employer: "0.00"
+    TX_SUI/employer: "0.00"
+
+- name: Additional Medicare starts above $200,000
+  derivation: YTD Medicare wages 198,000 + 5,000 = 203,000; 3,000 over x 0.9% = 27.00 (employee only)
+  input:
+    pay_date: 2026-12-04
+    frequency: biweekly
+    work_state: TX
+    earnings: [{code: regular, amount: "5000"}]
+    w4: {filing_status: single}
+    ytd_wages: {SS: "184500", MEDICARE: "198000", FUTA: "7000", TX_SUI: "9000"}
+  expect:
+    SS: "0.00"
+    MEDICARE: "72.50"
+    ADDL_MEDICARE: "27.00"
+    MEDICARE/employer: "72.50"
+
+- name: FUTA stops at $7,000
+  derivation: YTD FUTA wages 6,000; 1,000 left x 0.6% = 6.00
+  input:
+    pay_date: 2026-03-13
+    frequency: biweekly
+    work_state: FL
+    earnings: [{code: regular, amount: "3000"}]
+    w4: {filing_status: single}
+    ytd_wages: {FUTA: "6000", FL_SUI: "6000"}
+  expect:
+    FUTA/employer: "6.00"
+    FL_SUI/employer: "27.00"     # 1,000 x 2.7%
+
+- name: 401(k) reduces income tax wages but not FICA; Section 125 reduces both
+  derivation: |
+    Gross 3,000; 401(k) 300; Section 125 100
+    FIT wages 2,600: 2,600 x 26 = 67,600 - 8,600 = 59,000
+    single row 57,900, C 5,800: 5,800 + 1,100 x 0.22 = 6,042 / 26 = 232.38
+    FICA wages 2,900: SS 179.80, Medicare 42.05
+    Net = 3,000 - 300 - 100 - 232.38 - 179.80 - 42.05 = 2,145.77
+  input:
+    pay_date: 2026-06-05
+    frequency: biweekly
+    work_state: NV
+    earnings: [{code: regular, amount: "3000"}]
+    deductions:
+      - {code: "401k", amount: "300", kind: pretax_401k}
+      - {code: medical, amount: "100", kind: section125}
+    w4: {filing_status: single}
+  expect:
+    FIT: "232.38"
+    SS: "179.80"
+    MEDICARE: "42.05"
+    NV_SUI/employer: "85.55"     # 2,900 x 2.95%
+    net_pay: "2145.77"

@@ -1,0 +1,20 @@
+# Wyoming: no state income tax. Unemployment insurance only.
+# New-employer rates vary by industry; set the client's assigned rate.
+rules:
+  - jurisdiction: WY
+    code: WY_SUI
+    name: Wyoming unemployment insurance
+    payer: employer
+    method: percent_capped
+    rate_source: client      # each employer has an assigned rate; default below is the new-employer rate
+    versions:
+      - effective_from: 2026-01-01
+        params: {employer_rate: 0.010, wage_base: 33800}
+        citations:
+          - {title: "Wyo. Stat. 27-3-503; WY Dept. of Workforce Services", url: "https://dws.wyo.gov/dws-division/unemployment-insurance/employers/"}
+          - {title: "2027 SUTA wage bases by state (Payroll Detective, compiled from state agencies)", url: "https://www.payrolldetective.com/payroll-tax/2027-suta-wage-bases"}
+      - effective_from: 2027-01-01
+        params: {employer_rate: 0.010, wage_base: 34900}
+        citations:
+          - {title: "Wyo. Stat. 27-3-503; WY Dept. of Workforce Services", url: "https://dws.wyo.gov/dws-division/unemployment-insurance/employers/"}
+          - {title: "2027 SUTA wage bases by state (Payroll Detective, compiled from state agencies)", url: "https://www.payrolldetective.com/payroll-tax/2027-suta-wage-bases"}

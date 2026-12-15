@@ -1,0 +1,19 @@
+# South Dakota: no state income tax. Reemployment assistance only.
+rules:
+  - jurisdiction: SD
+    code: SD_SUI
+    name: South Dakota reemployment assistance
+    payer: employer
+    method: percent_capped
+    rate_source: client      # each employer has an assigned rate; default below is the new-employer rate
+    versions:
+      - effective_from: 2026-01-01
+        params: {employer_rate: 0.012, wage_base: 15000}
+        citations:
+          - {title: "SDCL 61-1-46 (wage base), 61-5-24 (first-year rate)", url: "https://dlr.sd.gov/ra/businesses/default.aspx"}
+          - {title: "2027 SUTA wage bases by state (Payroll Detective, compiled from state agencies)", url: "https://www.payrolldetective.com/payroll-tax/2027-suta-wage-bases"}
+      - effective_from: 2027-01-01
+        params: {employer_rate: 0.012, wage_base: 15000}
+        citations:
+          - {title: "SDCL 61-1-46 (wage base), 61-5-24 (first-year rate)", url: "https://dlr.sd.gov/ra/businesses/default.aspx"}
+          - {title: "2027 SUTA wage bases by state (Payroll Detective, compiled from state agencies)", url: "https://www.payrolldetective.com/payroll-tax/2027-suta-wage-bases"}

@@ -1,0 +1,19 @@
+# Texas: no state income tax. Unemployment tax only.
+rules:
+  - jurisdiction: TX
+    code: TX_SUI
+    name: Texas unemployment tax
+    payer: employer
+    method: percent_capped
+    rate_source: client      # each employer has an assigned rate; default below is the new-employer rate
+    versions:
+      - effective_from: 2026-01-01
+        params: {employer_rate: 0.027, wage_base: 9000}
+        citations:
+          - {title: "Tex. Labor Code 201.082 (wage base); TWC tax rates", url: "https://www.twc.texas.gov/programs/unemployment-tax"}
+          - {title: "2027 SUTA wage bases by state (Payroll Detective, compiled from state agencies)", url: "https://www.payrolldetective.com/payroll-tax/2027-suta-wage-bases"}
+      - effective_from: 2027-01-01
+        params: {employer_rate: 0.027, wage_base: 9000}
+        citations:
+          - {title: "Tex. Labor Code 201.082 (wage base); TWC tax rates", url: "https://www.twc.texas.gov/programs/unemployment-tax"}
+          - {title: "2027 SUTA wage bases by state (Payroll Detective, compiled from state agencies)", url: "https://www.payrolldetective.com/payroll-tax/2027-suta-wage-bases"}

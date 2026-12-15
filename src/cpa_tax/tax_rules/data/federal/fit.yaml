@@ -1,0 +1,55 @@
+# Federal income tax withholding, IRS Publication 15-T
+# Worksheet 1A (Percentage Method Tables for Automated Payroll Systems).
+# Rows are [A, C, D]: A = adjusted annual wage at least, C = tentative amount,
+# D = rate on the amount over A. Values copied from the publication; see README
+# "Adding a tax year" before editing.
+jurisdiction: US
+code: FIT
+name: Federal income tax withholding
+payer: employee
+method: pub15t_percentage
+versions:
+  - effective_from: 2026-01-01
+    citations:
+      - title: IRS Publication 15-T (2026), Worksheet 1A and Annual Percentage Method Tables
+        url: https://www.irs.gov/pub/irs-prior/p15t--2026.pdf
+    params:
+      line_1g: {mfj: 12900, other: 8600}
+      allowance_amount: 4300          # pre-2020 Form W-4, Worksheet 1A line 1k
+      supplemental_flat_rate: 0.22    # Pub 15 section 7, optional flat rate
+      supplemental_mandatory_rate: 0.37
+      supplemental_mandatory_threshold: 1000000
+      schedules:
+        standard:
+          mfj:    [[0, 0, 0], [19300, 0, 0.10], [44100, 2480, 0.12], [120100, 11600, 0.22], [230700, 35932, 0.24], [422850, 82048, 0.32], [531750, 116896, 0.35], [788000, 206583.50, 0.37]]
+          single: [[0, 0, 0], [7500, 0, 0.10], [19900, 1240, 0.12], [57900, 5800, 0.22], [113200, 17966, 0.24], [209275, 41024, 0.32], [263725, 58448, 0.35], [648100, 192979.25, 0.37]]
+          hoh:    [[0, 0, 0], [15550, 0, 0.10], [33250, 1770, 0.12], [83000, 7740, 0.22], [121250, 16155, 0.24], [217300, 39207, 0.32], [271750, 56631, 0.35], [656150, 191171, 0.37]]
+        checkbox:
+          mfj:    [[0, 0, 0], [16100, 0, 0.10], [28500, 1240, 0.12], [66500, 5800, 0.22], [121800, 17966, 0.24], [217875, 41024, 0.32], [272325, 58448, 0.35], [400450, 103291.75, 0.37]]
+          single: [[0, 0, 0], [8050, 0, 0.10], [14250, 620, 0.12], [33250, 2900, 0.22], [60900, 8983, 0.24], [108938, 20512, 0.32], [136163, 29224, 0.35], [328350, 96489.63, 0.37]]
+          hoh:    [[0, 0, 0], [12075, 0, 0.10], [20925, 885, 0.12], [45800, 3870, 0.22], [64925, 8077.50, 0.24], [112950, 19603.50, 0.32], [140175, 28315.50, 0.35], [332375, 95585.50, 0.37]]
+
+  - effective_from: 2027-01-01
+    citations:
+      - title: IRS Publication 15-T (2027), Worksheet 1A and Annual Percentage Method Tables
+        url: https://www.irs.gov/pub/irs-prior/p15t--2027.pdf
+    notes: >
+      Column A and the last-row column C of every schedule were read from the
+      publication. Intermediate column C values were derived from the
+      published thresholds and rates and reconcile to the published last row.
+      Re-check them against page 12 of the PDF before the first 2027 pay run.
+    params:
+      line_1g: {mfj: 12900, other: 8600}
+      allowance_amount: 4300
+      supplemental_flat_rate: 0.22
+      supplemental_mandatory_rate: 0.37
+      supplemental_mandatory_threshold: 1000000
+      schedules:
+        standard:
+          mfj:    [[0, 0, 0], [20300, 0, 0.10], [45900, 2560, 0.12], [124350, 11974, 0.22], [238550, 37098, 0.24], [436950, 84714, 0.32], [549400, 120698, 0.35], [813950, 213290.50, 0.37]]
+          single: [[0, 0, 0], [8000, 0, 0.10], [20800, 1280, 0.12], [60025, 5987, 0.22], [117125, 18549, 0.24], [216325, 42357, 0.32], [272550, 60349, 0.35], [669375, 199237.75, 0.37]]
+          hoh:    [[0, 0, 0], [16325, 0, 0.10], [34575, 1825, 0.12], [85975, 7993, 0.22], [125425, 16672, 0.24], [224625, 40480, 0.32], [280875, 58480, 0.35], [677675, 197360, 0.37]]
+        checkbox:
+          mfj:    [[0, 0, 0], [16600, 0, 0.10], [29400, 1280, 0.12], [68625, 5987, 0.22], [125725, 18549, 0.24], [224925, 42357, 0.32], [281150, 60349, 0.35], [413425, 106645.25, 0.37]]
+          single: [[0, 0, 0], [8300, 0, 0.10], [14700, 640, 0.12], [34313, 2993.50, 0.22], [62863, 9274.50, 0.24], [112463, 21178.50, 0.32], [140575, 30174.50, 0.35], [338988, 99618.88, 0.37]]
+          hoh:    [[0, 0, 0], [12463, 0, 0.10], [21588, 912.50, 0.12], [47288, 3996.50, 0.22], [67013, 8336, 0.24], [116613, 20240, 0.32], [144738, 29240, 0.35], [343138, 98680, 0.37]]

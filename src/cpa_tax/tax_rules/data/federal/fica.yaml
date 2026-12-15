@@ -1,0 +1,44 @@
+# FICA: Social Security, Medicare and Additional Medicare Tax.
+rules:
+  - jurisdiction: US
+    code: SS
+    name: Social Security
+    payer: both
+    method: percent_capped
+    versions:
+      - effective_from: 2026-01-01
+        params: {employee_rate: 0.062, employer_rate: 0.062, wage_base: 184500}
+        citations:
+          - title: SSA, Contribution and benefit base (2026 $184,500)
+            url: https://www.ssa.gov/oact/cola/cbb.html
+          - title: 26 U.S.C. 3101(a), 3111(a), 3121(a)(1)
+            url: https://www.law.cornell.edu/uscode/text/26/3121
+      - effective_from: 2027-01-01
+        params: {employee_rate: 0.062, employer_rate: 0.062, wage_base: 192300}
+        citations:
+          - title: SSA 2027 COLA announcement, wage base $192,300 (Journal of Accountancy, Oct 2026)
+            url: https://www.journalofaccountancy.com/news/2026/oct/social-security-wage-base-and-cola-announced-for-2027/
+  - jurisdiction: US
+    code: MEDICARE
+    name: Medicare
+    payer: both
+    method: percent_capped
+    versions:
+      - effective_from: 2026-01-01
+        params: {employee_rate: 0.0145, employer_rate: 0.0145, wage_base: null}
+        citations:
+          - title: 26 U.S.C. 3101(b)(1), 3111(b)
+            url: https://www.law.cornell.edu/uscode/text/26/3101
+  - jurisdiction: US
+    code: ADDL_MEDICARE
+    name: Additional Medicare Tax
+    payer: employee
+    method: percent_over_threshold
+    versions:
+      - effective_from: 2026-01-01
+        # Employers withhold on wages over $200,000 in the calendar year,
+        # regardless of filing status (Pub 15 section 9).
+        params: {employee_rate: 0.009, threshold: 200000}
+        citations:
+          - title: 26 U.S.C. 3101(b)(2), 3102(f); IRS Pub 15 section 9
+            url: https://www.irs.gov/publications/p15
