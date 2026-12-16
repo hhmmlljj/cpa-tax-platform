@@ -22,6 +22,20 @@
   <div class="card"><div class="label">Profit this year (from books)</div><div class="big">{{ pl.net_income|money }}</div><p class="sub">Income {{ pl.income|money }} · Expenses {{ pl.expense|money }}</p></div>
 </div>
 
+{% set done_steps = setup|selectattr(2)|list|length %}
+{% if done_steps < setup|length %}
+<section class="card" aria-labelledby="setup-h">
+  <h2 id="setup-h">Getting started</h2>
+  <p class="sub">{{ done_steps }} of {{ setup|length }} done</p>
+  <div class="bar" aria-hidden="true"><span style="width:{{ (100 * done_steps / setup|length)|round|int }}%"></span></div>
+  <ol class="steps">
+  {% for label, href, ok in setup %}
+    <li class="{{ 'done' if ok }}"><span class="dot" aria-hidden="true">{{ '✓' if ok else loop.index }}</span><a href="{{ href }}">{{ label }}</a>{% if ok %}<span class="visually-hidden"> (done)</span>{% endif %}</li>
+  {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
 <section class="card" aria-labelledby="todo-h">
   <h2 id="todo-h">Coming up</h2>
   {% for t in todo.upcoming %}

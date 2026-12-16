@@ -1,0 +1,90 @@
+name: desktop-release
+# Builds the download-and-run app for macOS (Apple chip and Intel), Windows and Linux,
+# starts each one and drives it (packaging/smoke_test.py), and on a v* tag attaches the
+# files to a DRAFT GitHub release. A person publishes the draft.
+on:
+  pull_request:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            asset: CPA-Tax-Platform-macOS-Apple-Silicon.dmg
+          - os: macos-15-intel
+            asset: CPA-Tax-Platform-macOS-Intel.dmg
+          - os: windows-latest
+            asset: CPA-Tax-Platform-Windows.zip
+          - os: ubuntu-22.04
+            asset: CPA-Tax-Platform-Linux.tar.gz
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install 3.13
+      - run: uv sync --group build
+      - run: uv run python packaging/make_icons.py build/icons
+      - run: uv run pyinstaller packaging/cpa_tax.spec --noconfirm
+
+      - name: Smoke test (start the app, sign up, download filings and a backup, quit)
+        run: |
+          case "$RUNNER_OS" in
+            macOS)   exe="dist/CPA Tax Platform.app/Contents/MacOS/CPA Tax Platform" ;;
+            Windows) exe="dist/CPA Tax Platform/CPA Tax Platform.exe" ;;
+            Linux)   exe="dist/cpa-tax-platform/cpa-tax-platform" ;;
+          esac
+          uv run python packaging/smoke_test.py "$exe"
+
+      - name: Package
+        run: |
+          mkdir -p out
+          case "$RUNNER_OS" in
+            macOS)
+              mkdir -p dmg && cp -R "dist/CPA Tax Platform.app" dmg/ && ln -s /Applications dmg/Applications
+              hdiutil create -volname "CPA Tax Platform" -srcfolder dmg -ov -format UDZO "out/${{ matrix.asset }}"
+              ;;
+            Windows)
+              (cd dist && 7z a -tzip "../out/${{ matrix.asset }}" "CPA Tax Platform" >/dev/null)
+              ;;
+            Linux)
+              tar -C dist -czf "out/${{ matrix.asset }}" cpa-tax-platform
+              ;;
+          esac
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: out/${{ matrix.asset }}
+          retention-days: 14
+
+  draft-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la out
+          gh release create "$GITHUB_REF_NAME" out/* --draft \
+            --title "CPA Tax Platform $GITHUB_REF_NAME" --notes-file packaging/RELEASE_NOTES.md

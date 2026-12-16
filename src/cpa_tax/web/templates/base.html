@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}{{ client.legal_name if client else "Payroll & taxes" }}{% endblock %}</title>
+<title>{% block title %}{% if page_title %}{{ page_title }} · {% endif %}{{ client.legal_name if client else "CPA Tax Platform" }}{% endblock %}</title>
+<link rel="icon" href="/app/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app/static/app.css">
 </head>
 <body>
@@ -18,6 +19,7 @@
   </nav>
   <div class="foot">{{ user.name }}<br>
     <form method="post" action="/app/logout"><button type="submit">Sign out</button></form>
+    {% if desktop_mode() %}<form method="post" action="/app/quit" onsubmit="return confirm('Quit CPA Tax Platform? Your data is saved.')"><button type="submit" class="quit">Quit app</button></form>{% endif %}
   </div>
 </aside>
 <main>

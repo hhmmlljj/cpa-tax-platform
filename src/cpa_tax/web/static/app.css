@@ -72,3 +72,12 @@ legend{font-weight:700;padding:0 6px}
 main{padding:20px 16px 40px}
 }
 td.date{white-space:nowrap}
+.side .foot form+form{margin-top:10px}
+code.path{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:13px;word-break:break-all}
+.steps{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:8px}
+.steps li{display:flex;gap:12px;align-items:center;min-height:40px}
+.steps li .dot{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid #CFCBBF;display:inline-flex;align-items:center;justify-content:center;font-size:14px}
+.steps li.done{color:var(--muted)}.steps li.done .dot{background:var(--green);border-color:var(--green);color:#fff}
+.steps li.done a{color:var(--muted)}
+.bar{height:8px;background:var(--soft);border-radius:4px;overflow:hidden;margin-top:6px}.bar span{display:block;height:100%;background:var(--green)}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
