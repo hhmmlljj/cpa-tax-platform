@@ -14,7 +14,7 @@ def _signup(c: TestClient, email: str, name: str, state: str = "TX") -> None:
     r = c.post("/app/signup", data={
         "business_name": name, "owner_name": "Owner", "email": email, "password": "correct-horse",
         "state": state, "entity_type": "single_member_llc", "ein": "", "deposit_schedule": "monthly"})
-    assert r.status_code == 200 and "注册成功" in r.text, r.text[:500]
+    assert r.status_code == 200 and "signed up" in r.text, r.text[:500]
     c.cookies.set("cpa_today", TODAY)
 
 
@@ -42,7 +42,7 @@ def test_full_flow_employee_payroll_w2(web):
         "first_name": "Ana", "last_name": "Lopez", "ssn": "123-45-6789", "work_state": "TX", "pay_type": "hourly",
         "pay_rate": "25", "pay_frequency": "biweekly", "hire_date": "2026-01-05", "employment_type": "full_time",
         "job_title": "Roofer", "filing_status": "single", "form_version": "2020"})
-    assert r.status_code == 200 and "已添加 Ana Lopez" in r.text
+    assert r.status_code == 200 and "Added Ana Lopez" in r.text
     emp_id = _id(str(r.url))
     assert "123-45-6789" not in r.text and "6789" in r.text
     assert "EIN" in web.get("/app").text   # now that there is an employee, the missing EIN is flagged
@@ -51,31 +51,31 @@ def test_full_flow_employee_payroll_w2(web):
     assert f'name="e{emp_id}_hours"' in page.text
     r = web.post("/app/payroll", data={"period_start": "2026-03-01", "period_end": "2026-03-14",
                                        "pay_date": "2026-03-20", f"e{emp_id}_hours": "80", f"e{emp_id}_ot": "4"})
-    assert r.status_code == 200 and "确认发薪" in r.text, r.text[:800]
+    assert r.status_code == 200 and "Approve payroll" in r.text, r.text[:800]
     run_id = _id(str(r.url))
-    assert "$2,150.00" in r.text   # 80 × 25 + 4 × 37.50
+    assert "$2,150.00" in r.text   # 80 x 25 + 4 x 37.50
     r = web.post(f"/app/payroll/{run_id}/approve")
-    assert "发薪已确认" in r.text
+    assert "Payroll approved" in r.text
     stub_id = int(re.search(r"/app/stubs/(\d+)", r.text).group(1))
     stub = web.get(f"/app/stubs/{stub_id}")
-    assert stub.status_code == 200 and "实发" in stub.text and "社保" in stub.text
+    assert stub.status_code == 200 and "Net pay" in stub.text and "Social Security" in stub.text
 
     w2 = web.get("/app/forms/w2/2026")
     assert w2.status_code == 200 and "$2,150.00" in w2.text and "XXX-XX-6789" in w2.text
     f941 = web.get("/app/forms/941/2026/1")
     assert f941.status_code == 200 and "$2,150.00" in f941.text
     st = web.get("/app/forms/state/2026/1")
-    assert st.status_code == 200 and "德克萨斯" in st.text
+    assert st.status_code == 200 and "Texas" in st.text
 
 
 def test_contractor_without_w9_gets_backup_withholding(web):
     r = web.post("/app/contractors", data={"name": "Mike Drywall", "entity_type": "individual"})
-    assert "已添加 Mike Drywall" in r.text
+    assert "Added Mike Drywall" in r.text
     cid = _id(str(r.url))
     r = web.post(f"/app/contractors/{cid}/payments", data={"paid_on": "2026-03-10", "amount": "1000", "method": "check"})
     assert "$240.00" in r.text
     r = web.post(f"/app/contractors/{cid}/w9", data={"tin": "987-65-4321", "tin_type": "ssn", "received_on": "2026-03-11"})
-    assert "W-9 已保存" in r.text
+    assert "W-9 saved" in r.text
     assert web.get("/app/contractors").status_code == 200
     f = web.get("/app/forms/1099-nec/2026")
     assert f.status_code == 200 and "Mike Drywall" in f.text and "945" in f.text
@@ -84,19 +84,19 @@ def test_contractor_without_w9_gets_backup_withholding(web):
 def test_taxes_books_settings_pages(web):
     r = web.post("/app/taxes/owner", data={"year": "2026", "filing_status": "mfj", "prior_year_tax": "12000",
                                            "prior_year_agi": "90000", "ownership_pct": "100", "paid1": "3000"})
-    assert "已保存" in r.text and "1040-ES" in r.text and "$3,000.00" in r.text
+    assert "Saved." in r.text and "1040-ES" in r.text and "$3,000.00" in r.text
     csv = "date,description,amount\n2026-03-02,CUSTOMER PAYMENT JOB 14,8500.00\n2026-03-03,HOME DEPOT #1234,-412.66\n"
     r = web.post("/app/books/import", files={"file": ("bank.csv", csv, "text/csv")})
-    assert "导入了 2 笔" in r.text and "待分类" in r.text
+    assert "Imported 2 transactions" in r.text and "To categorize" in r.text
     entry = int(re.search(r"/app/books/categorize/(\d+)", r.text).group(1))
     r = web.post(f"/app/books/categorize/{entry}", data={"account": "4000"})
-    assert "已分类" in r.text
+    assert "Categorized" in r.text
     r = web.post("/app/settings", data={"legal_name": "Lone Star Roofing LLC", "ein": "74-7654321",
                                         "entity_type": "single_member_llc", "deposit_schedule": "monthly",
                                         "sui_rate_TX": "2.7", "sui_acct_TX": "99-123456-7", "count_TX": "1"})
-    assert "公司信息已保存" in r.text and 'value="2.7"' in r.text
+    assert "Company details saved" in r.text and 'value="2.7"' in r.text
     r = web.post("/app/settings/invite", data={"name": "Pat CPA", "email": "pat@cpa.test", "role": "accountant"})
-    assert "临时密码" in r.text and "pat@cpa.test" in r.text
+    assert "temporary password" in r.text and "pat@cpa.test" in r.text
     for path in ("/app", "/app/employees", "/app/taxes", "/app/books"):
         assert web.get(path).status_code == 200, path
 

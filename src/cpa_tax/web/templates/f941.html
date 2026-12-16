@@ -1,21 +1,21 @@
 {% extends "base.html" %}
 {% block main %}
-<div class="head"><div><p class="sub"><a href="/app/taxes?year={{ f.year }}">税务</a></p><h1>941 · {{ f.year }} 年第 {{ f.quarter }} 季度</h1>
-<p class="sub">每季度报一次联邦工资税：代扣的所得税加上双方的社保医保。下面是按本季已确认发薪算出的各行数字。</p></div>
-<button class="btn noprint" onclick="window.print()">打印</button></div>
+<div class="head"><div><p class="sub"><a href="/app/taxes?year={{ f.year }}">Taxes</a></p><h1>Form 941 · Q{{ f.quarter }} {{ f.year }}</h1>
+<p class="sub">Your quarterly federal payroll tax return: income tax withheld plus both halves of Social Security and Medicare. Line by line from this quarter's approved payroll.</p></div>
+<button class="btn noprint" onclick="window.print()">Print</button></div>
 <section class="card tbl"><table><tbody>
-<tr><td>第 1 行 · 本季有工资的员工数</td><td class="n">{{ f.line1_employees }}</td></tr>
-<tr><td>第 2 行 · 工资总额</td><td class="n">{{ f.line2_wages|money }}</td></tr>
-<tr><td>第 3 行 · 代扣联邦所得税</td><td class="n">{{ f.line3_federal_withheld|money }}</td></tr>
-<tr><td>第 5a 行 · 社保工资 {{ f.line5a_ss_wages|money }} × 12.4%</td><td class="n">{{ f.line5a_tax|money }}</td></tr>
-<tr><td>第 5c 行 · 医保工资 {{ f.line5c_medicare_wages|money }} × 2.9%</td><td class="n">{{ f.line5c_tax|money }}</td></tr>
-<tr><td>第 5d 行 · 额外医保工资 {{ f.line5d_addl_medicare_wages|money }} × 0.9%</td><td class="n">{{ f.line5d_tax|money }}</td></tr>
-<tr><td>第 5e 行 · 社保医保合计</td><td class="n">{{ f.line5e_total|money }}</td></tr>
-<tr><td>第 6 行 · 调整前合计</td><td class="n">{{ f.line6_total_before_adjustments|money }}</td></tr>
-<tr><td>第 7 行 · 分位差额调整</td><td class="n">{{ f.line7_fractions_of_cents|money }}</td></tr>
-<tr class="total"><td>第 10 / 12 行 · 本季应缴</td><td class="n">{{ f.line12_total_after_credits|money }}</td></tr>
+<tr><td>Line 1 · Employees paid in the pay period including the 12th</td><td class="n">{{ f.line1_employees }}</td></tr>
+<tr><td>Line 2 · Wages, tips and other compensation</td><td class="n">{{ f.line2_wages|money }}</td></tr>
+<tr><td>Line 3 · Federal income tax withheld</td><td class="n">{{ f.line3_federal_withheld|money }}</td></tr>
+<tr><td>Line 5a · Social security wages {{ f.line5a_ss_wages|money }} × 12.4%</td><td class="n">{{ f.line5a_tax|money }}</td></tr>
+<tr><td>Line 5c · Medicare wages {{ f.line5c_medicare_wages|money }} × 2.9%</td><td class="n">{{ f.line5c_tax|money }}</td></tr>
+<tr><td>Line 5d · Additional Medicare wages {{ f.line5d_addl_medicare_wages|money }} × 0.9%</td><td class="n">{{ f.line5d_tax|money }}</td></tr>
+<tr><td>Line 5e · Total Social Security and Medicare</td><td class="n">{{ f.line5e_total|money }}</td></tr>
+<tr><td>Line 6 · Total before adjustments</td><td class="n">{{ f.line6_total_before_adjustments|money }}</td></tr>
+<tr><td>Line 7 · Fractions of cents adjustment</td><td class="n">{{ f.line7_fractions_of_cents|money }}</td></tr>
+<tr class="total"><td>Line 10 / 12 · Total tax for the quarter</td><td class="n">{{ f.line12_total_after_credits|money }}</td></tr>
 </tbody></table></section>
-<section class="card"><h3>第 16 行 · 每月应缴（月存款单位）</h3>
-<div class="grid">{% for k, v in f.line16_monthly_liability.items() %}<div class="card"><div class="label">第 {{ loop.index }} 个月</div><div class="big">{{ v|money }}</div></div>{% endfor %}</div>
+<section class="card"><h3>Line 16 · Monthly liability (monthly depositors)</h3>
+<div class="grid">{% for k, v in f.line16_monthly_liability.items() %}<div class="card"><div class="label">Month {{ loop.index }}</div><div class="big">{{ v|money }}</div></div>{% endfor %}</div>
 </section>
 {% endblock %}

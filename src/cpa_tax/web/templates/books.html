@@ -1,31 +1,31 @@
 {% extends "base.html" %}
 {% block main %}
-<div class="head"><div><h1>记账</h1><p class="sub">发薪和给承包商的付款会自动记账。其他收支可以导入银行流水，系统先猜一个分类，你确认就行。</p></div></div>
+<div class="head"><div><h1>Books</h1><p class="sub">Payroll and contractor payments are booked automatically. Import your bank transactions for everything else: we suggest a category and you confirm it.</p></div></div>
 <div class="grid">
-<div class="card"><div class="label">{{ year }} 年收入（到 {{ end }}）</div><div class="big">{{ pl.income|money }}</div></div>
-<div class="card"><div class="label">支出</div><div class="big">{{ pl.expense|money }}</div></div>
-<div class="card dark"><div class="label">利润</div><div class="big">{{ pl.net_income|money }}</div></div>
+<div class="card"><div class="label">Income {{ year }} (through {{ end }})</div><div class="big">{{ pl.income|money }}</div></div>
+<div class="card"><div class="label">Expenses</div><div class="big">{{ pl.expense|money }}</div></div>
+<div class="card dark"><div class="label">Profit</div><div class="big">{{ pl.net_income|money }}</div></div>
 </div>
 {% if uncategorized %}
-<section class="card tbl"><h2>待分类的流水（{{ uncategorized|length }}）</h2>
-<table><thead><tr><th>日期</th><th>描述</th><th class="n">金额</th><th>分到</th></tr></thead><tbody>
+<section class="card tbl"><h2>To categorize ({{ uncategorized|length }})</h2>
+<table><thead><tr><th>Date</th><th>Description</th><th class="n">Amount</th><th>Category</th></tr></thead><tbody>
 {% for u in uncategorized %}<tr><td>{{ u.entry.entry_date }}</td><td>{{ u.entry.memo }}</td><td class="n">{{ u.amount|money }}</td>
-<td><form method="post" action="/app/books/categorize/{{ u.entry.id }}" class="actions" style="margin:0"><select name="account">{% for a in accounts %}<option value="{{ a.number }}" {{ 'selected' if a.number == u.guess }}>{{ a.number }} {{ a.name }}</option>{% endfor %}</select><button class="btn small go" type="submit">确认</button></form></td></tr>{% endfor %}
+<td><form method="post" action="/app/books/categorize/{{ u.entry.id }}" class="actions" style="margin:0"><select name="account">{% for a in accounts %}<option value="{{ a.number }}" {{ 'selected' if a.number == u.guess }}>{{ a.number }} {{ a.name }}</option>{% endfor %}</select><button class="btn small go" type="submit">Confirm</button></form></td></tr>{% endfor %}
 </tbody></table></section>
 {% endif %}
 <form method="post" action="/app/books/import" enctype="multipart/form-data" class="card">
-<h2>导入银行流水</h2>
-<p class="sub">从网银下载 CSV，需要有 date、description、amount 三列（存入为正、支出为负）。重复导入会自动跳过已有的。</p>
-<div class="actions"><input type="file" name="file" accept=".csv,text/csv" required><button class="btn primary" type="submit">导入</button></div>
+<h2>Import bank transactions</h2>
+<p class="sub">Download a CSV from your bank with date, description and amount columns (deposits positive, payments negative). Transactions already imported are skipped.</p>
+<div class="actions"><input type="file" name="file" accept=".csv,text/csv" required><button class="btn primary" type="submit">Import</button></div>
 </form>
 <div class="grid">
-<section class="card tbl"><h2>损益表</h2><table><tbody>
-{% for b in pl.rows if b.net %}<tr><td>{{ b.number }} {{ b.name }}</td><td class="n">{{ b.net|money }}</td></tr>{% else %}<tr><td class="muted">还没有收支。</td></tr>{% endfor %}
-<tr class="total"><td>利润</td><td class="n">{{ pl.net_income|money }}</td></tr></tbody></table></section>
-<section class="card tbl"><h2>资产负债表（{{ end }}）</h2><table><tbody>
+<section class="card tbl"><h2>Profit and loss</h2><table><tbody>
+{% for b in pl.rows if b.net %}<tr><td>{{ b.number }} {{ b.name }}</td><td class="n">{{ b.net|money }}</td></tr>{% else %}<tr><td class="muted">No income or expenses yet.</td></tr>{% endfor %}
+<tr class="total"><td>Profit</td><td class="n">{{ pl.net_income|money }}</td></tr></tbody></table></section>
+<section class="card tbl"><h2>Balance sheet ({{ end }})</h2><table><tbody>
 {% for b in bs.rows if b.net %}<tr><td>{{ b.number }} {{ b.name }}</td><td class="n">{{ b.net|money }}</td></tr>{% endfor %}
-<tr class="total"><td>资产</td><td class="n">{{ bs.assets|money }}</td></tr>
-<tr><td>负债</td><td class="n">{{ bs.liabilities|money }}</td></tr>
-<tr><td>所有者权益（含本年利润）</td><td class="n">{{ bs.equity|money }}</td></tr></tbody></table></section>
+<tr class="total"><td>Assets</td><td class="n">{{ bs.assets|money }}</td></tr>
+<tr><td>Liabilities</td><td class="n">{{ bs.liabilities|money }}</td></tr>
+<tr><td>Owner's equity (incl. this year's profit)</td><td class="n">{{ bs.equity|money }}</td></tr></tbody></table></section>
 </div>
 {% endblock %}

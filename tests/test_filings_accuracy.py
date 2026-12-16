@@ -66,7 +66,7 @@ def web():
         def add(key, **kw):
             base = {"work_state": "TX", "pay_frequency": "biweekly", "employment_type": "full_time", "filing_status": "single"}
             r = w.post("/app/employees/new", data={**base, **kw})
-            assert "已添加" in r.text, r.text[:400]
+            assert "Added" in r.text, r.text[:400]
             ids[key] = int(re.search(r"/app/employees/(\d+)", str(r.url)).group(1))
 
         add("A", first_name="Alex", last_name="Hourly", ssn="111-22-3333", pay_type="hourly", pay_rate="25", hire_date="2025-03-01")
@@ -83,7 +83,7 @@ def web():
                 data[f"e{ids['C']}_hours"] = "40"
             r = w.post("/app/payroll", data=data)
             run = int(re.search(r"/app/payroll/(\d+)", str(r.url)).group(1))
-            assert "发薪已确认" in w.post(f"/app/payroll/{run}/approve").text
+            assert "Payroll approved" in w.post(f"/app/payroll/{run}/approve").text
 
         # contractors: one with W-9 over $2,000, one without W-9 (24% backup), a corporation, card payments
         def contractor(**kw):
@@ -121,11 +121,11 @@ def _summary(w, deadline_id) -> dict[str, Decimal | str]:
     rows = list(csv.reader(io.StringIO(r.content.decode("utf-8-sig"))))
     out = {}
     for row in rows[4:]:
-        if len(row) == 3 and row[1]:
+        if len(row) == 2 and row[0]:
             try:
-                out[row[1]] = D(row[2])
+                out[row[0]] = D(row[1])
             except ArithmeticError:
-                out[row[1]] = row[2]
+                out[row[0]] = row[1]
         elif not row:
             break
     return out
@@ -287,4 +287,5 @@ def test_941_does_not_ask_twice_for_money_already_due_as_deposits(web):
     w, _ = web
     _, dls = _client_and_deadlines()
     page = w.get(f"/app/deadlines/{dls[('941', '2026-Q4')]}").text
-    assert "不用随 941 再交一次" in page and "$0.00" in re.search(r"要交的钱</div><div class=\"big\">([^<]+)", page).group(1)
+    assert "pay them again with the 941" in page
+    assert re.search(r"Amount to pay</div><div class=\"big\">([^<]+)", page).group(1) == "$0.00"

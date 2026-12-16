@@ -1,32 +1,32 @@
 {% extends "base.html" %}
 {% block main %}
-<div class="head"><div><h1>承包商 / 1099</h1><p class="sub">按单干活、自己报税的人或公司。付款不扣税，年底按规定开 1099-NEC。</p></div>
-<a class="btn" href="/app/forms/1099-nec/{{ year }}">预览 {{ year }} 年 1099-NEC</a></div>
-<div class="card" style="background:#EEF5F1;border-color:#CFE2D7"><b>{{ year }} 年起，一年付同一个承包商满 $2,000 才需要开 1099-NEC</b>（以前是 $600）。刷卡或用 PayPal、Venmo 商家收款付的钱由支付平台报，不算在内。付给公司（Inc./Corp.）的一般不用开，律师除外。没有 W-9 税号的，付款时要先扣 24%。</div>
+<div class="head"><div><h1>Contractors / 1099</h1><p class="sub">People or businesses paid by the job who handle their own taxes. No tax is withheld from their pay; you file 1099-NECs at year end.</p></div>
+<a class="btn" href="/app/forms/1099-nec/{{ year }}">Preview {{ year }} 1099-NECs</a></div>
+<div class="card" style="background:#EEF5F1;border-color:#CFE2D7"><b>Starting with {{ year if year >= 2026 else 2026 }}, a 1099-NEC is required once you pay one contractor $2,000 or more in a year</b> (it used to be $600). Payments by card or PayPal / Venmo business accounts are reported by the payment company and don't count. Corporations (Inc./Corp.) generally don't get one, except attorneys. If a contractor hasn't given you a W-9, withhold 24% from each payment.</div>
 <section class="card tbl">
 <table>
-<thead><tr><th>承包商</th><th>类型</th><th>W-9</th><th class="n">今年已付</th><th class="n">要报的金额</th><th>1099-NEC</th></tr></thead>
+<thead><tr><th>Contractor</th><th>Type</th><th>W-9</th><th class="n">Paid this year</th><th class="n">Reportable</th><th>1099-NEC</th></tr></thead>
 <tbody>
 {% for r in rows %}
 <tr><td><a href="/app/contractors/{{ r.contractor_id }}"><b>{{ r.business_name or r.name }}</b></a>{% if r.business_name %}<br><small class="muted">{{ r.name }}</small>{% endif %}</td>
 <td>{{ CON_TYPES.get(r.entity_type, r.entity_type) }}</td>
-<td>{% if r.w9_on_file %}<span class="pill ok">已收到 ···{{ r.tin_last4 }}</span>{% else %}<span class="pill warn">还没交</span>{% endif %}</td>
+<td>{% if r.w9_on_file %}<span class="pill ok">On file ···{{ r.tin_last4 }}</span>{% else %}<span class="pill warn">Missing</span>{% endif %}</td>
 <td class="n">{{ r.paid_total|money }}</td><td class="n">{{ r.reportable|money }}</td>
-<td>{% if r.needs_1099 %}<span class="pill {{ 'warn' if r.missing_w9 else 'ok' }}">需要开{{ '，缺税号' if r.missing_w9 }}</span>{% else %}<span class="pill">不用开</span>{% endif %}<br><small class="muted">{{ {'paid to a corporation: no 1099-NEC':'付给公司','backup withholding was taken: a 1099-NEC is required at any amount':'扣过 24%，金额多少都要开'}.get(r.reason, '未到 $2,000' if not r.needs_1099 else '达到 $2,000') }}</small></td></tr>
-{% else %}<tr><td colspan="6" class="muted">还没有承包商。</td></tr>{% endfor %}
+<td>{% if r.needs_1099 %}<span class="pill {{ 'warn' if r.missing_w9 else 'ok' }}">Required{{ ', no TIN yet' if r.missing_w9 }}</span>{% else %}<span class="pill">Not required</span>{% endif %}<br><small class="muted">{{ {'paid to a corporation: no 1099-NEC':'Paid to a corporation','backup withholding was taken: a 1099-NEC is required at any amount':'24% was withheld, required at any amount'}.get(r.reason, 'Under $2,000' if not r.needs_1099 else '$2,000 or more') }}</small></td></tr>
+{% else %}<tr><td colspan="6" class="muted">No contractors yet.</td></tr>{% endfor %}
 </tbody></table>
 </section>
 <form method="post" class="card">
-<h2>添加承包商</h2>
+<h2>Add contractor</h2>
 <div class="fields">
-<label class="f">名字<input name="name" required></label>
-<label class="f">公司名 <small>有的话</small><input name="business_name"></label>
-<label class="f">类型 <small>看 W-9 第 3 栏</small><select name="entity_type">{% for k, v in CON_TYPES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
-<label class="f">税号（SSN 或 EIN）<small>W-9 上的，还没拿到可以先空着</small><input name="tin" placeholder="123-45-6789 或 12-3456789"></label>
-<label class="f">W-9 收到日期<input type="date" name="w9_received_on"></label>
-<label class="f">邮箱<input type="email" name="email"></label>
+<label class="f">Name<input name="name" required></label>
+<label class="f">Business name <small>if any</small><input name="business_name"></label>
+<label class="f">Type <small>see W-9 line 3</small><select name="entity_type">{% for k, v in CON_TYPES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+<label class="f">Tax ID (SSN or EIN) <small>from the W-9; leave blank if you don't have it yet</small><input name="tin" placeholder="123-45-6789 or 12-3456789"></label>
+<label class="f">W-9 received on<input type="date" name="w9_received_on"></label>
+<label class="f">Email<input type="email" name="email"></label>
 </div>
-<div class="actions"><label class="check"><input type="checkbox" name="is_attorney"> 是律师（付给律师事务所也要开 1099）</label></div>
-<div class="actions"><button class="btn primary" type="submit">保存</button></div>
+<div class="actions"><label class="check"><input type="checkbox" name="is_attorney"> Attorney (law firms get a 1099 even if incorporated)</label></div>
+<div class="actions"><button class="btn primary" type="submit">Save</button></div>
 </form>
 {% endblock %}

@@ -147,6 +147,6 @@ def test_deadlines_and_todo_in_plain_language(api, biz):
     assert {("1040", "2026"), ("1040-ES", "2026-4"), ("1099-NEC", "2026"), ("945", "2026"), ("941", "2026-Q4")} <= kinds
     t = api.get(f"/clients/{cid}/todo", params={"today": "2027-01-05"}, headers=h).json()
     titles = [u["title"] for u in t["upcoming"]]
-    assert "交你自己的预估税（第 4 期）" in titles
+    assert "Pay your estimated tax (installment 4)" in titles
     assert any("1099-NEC" in x for x in titles)
     assert any(m["key"] == "sui_rate_TX" for m in t["missing"])

@@ -41,4 +41,4 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
-ignore = ["B008", "E501", "RUF001", "RUF002", "RUF003"]   # FastAPI Depends() defaults; long lines left to the formatter; Chinese UI text uses full-width punctuation
+ignore = ["B008", "E501"]   # FastAPI Depends() defaults; long lines left to the formatter

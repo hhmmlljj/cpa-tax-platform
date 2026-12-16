@@ -34,24 +34,27 @@ templates = Jinja2Templates(directory=HERE / "templates")
 router = APIRouter(prefix="/app", include_in_schema=False)
 COOKIE = "cpa_session"
 
-STATE_NAMES = {"AK": "阿拉斯加", "FL": "佛罗里达", "NH": "新罕布什尔", "NV": "内华达", "SD": "南达科他",
-               "TN": "田纳西", "TX": "德克萨斯", "WA": "华盛顿", "WY": "怀俄明"}
-ENTITY_NAMES = {"sole_prop": "个体户（Sole proprietor）", "single_member_llc": "单人 LLC",
-                "partnership": "合伙企业 / 多人 LLC", "s_corp": "S 公司", "c_corp": "C 公司"}
-EMPLOYMENT_NAMES = {"full_time": "全职", "part_time": "兼职", "seasonal": "季节工", "temporary": "临时工"}
-FREQ_NAMES = {"weekly": "每周", "biweekly": "每两周", "semimonthly": "每月两次", "monthly": "每月"}
-FILING_NAMES = {"single": "单身", "mfj": "已婚合并报", "mfs": "已婚分开报", "hoh": "户主（Head of household）"}
-CON_TYPES = {"individual": "个人", "sole_prop": "个体户", "llc": "LLC", "partnership": "合伙企业", "corporation": "公司（Inc./Corp.）"}
-PAY_METHODS = {"check": "支票", "ach": "银行转账（ACH）", "zelle": "Zelle", "cash": "现金", "wire": "电汇",
-               "card": "信用卡", "third_party_network": "PayPal / Venmo 商家收款等"}
+STATE_NAMES = {"AK": "Alaska", "FL": "Florida", "NH": "New Hampshire", "NV": "Nevada", "SD": "South Dakota",
+               "TN": "Tennessee", "TX": "Texas", "WA": "Washington", "WY": "Wyoming"}
+ENTITY_NAMES = {"sole_prop": "Sole proprietor", "single_member_llc": "Single-member LLC",
+                "partnership": "Partnership / multi-member LLC", "s_corp": "S corporation", "c_corp": "C corporation"}
+EMPLOYMENT_NAMES = {"full_time": "Full-time", "part_time": "Part-time", "seasonal": "Seasonal", "temporary": "Temporary"}
+FREQ_NAMES = {"weekly": "Weekly", "biweekly": "Every two weeks", "semimonthly": "Twice a month", "monthly": "Monthly"}
+FILING_NAMES = {"single": "Single", "mfj": "Married filing jointly", "mfs": "Married filing separately",
+                "hoh": "Head of household"}
+CON_TYPES = {"individual": "Individual", "sole_prop": "Sole proprietor", "llc": "LLC", "partnership": "Partnership",
+             "corporation": "Corporation (Inc./Corp.)"}
+PAY_METHODS = {"check": "Check", "ach": "Bank transfer (ACH)", "zelle": "Zelle", "cash": "Cash", "wire": "Wire",
+               "card": "Credit / debit card", "third_party_network": "PayPal / Venmo business etc."}
 PERIODS = {"weekly": 52, "biweekly": 26, "semimonthly": 24, "monthly": 12}
 WARNINGS_ZH = [
-    (re.compile(r"^(\w+): no assigned rate on file, used default (.+)$"), "{0} 还没填公司的费率，先按新公司默认费率 {1} 算。到“公司设置”里填上。"),
-    (re.compile(r"^(\w+): hourly rates not configured for this client, skipped$"), "{0} 还没填每小时费率，这一项没算。到“公司设置”里填上。"),
-    (re.compile(r"^(\w+): no rule version effective on (.+)$"), "{0} 在 {1} 没有生效的规则版本，这一项没算。"),
-    (re.compile(r"^net pay is negative"), "扣款比工资还多，实发是负数，请检查扣款。"),
+    (re.compile(r"^(\w+): no assigned rate on file, used default (.+)$"), "{0}: your rate isn't set, so the new-employer default {1} was used. Enter it in Settings."),
+    (re.compile(r"^(\w+): hourly rates not configured for this client, skipped$"), "{0}: hourly rates aren't set, so this wasn't calculated. Enter them in Settings."),
+    (re.compile(r"^(\w+): no rule version effective on (.+)$"), "{0}: no rule in effect on {1}, so this wasn't calculated."),
+    (re.compile(r"^net pay is negative"), "Deductions are more than the pay, so net pay is negative. Check the deductions."),
 ]
-TAX_NAMES = {"FIT": "联邦所得税", "SS": "社保", "MEDICARE": "医保", "ADDL_MEDICARE": "附加医保", "FUTA": "联邦失业税"}
+TAX_NAMES = {"FIT": "Federal income tax", "SS": "Social Security", "MEDICARE": "Medicare",
+             "ADDL_MEDICARE": "Additional Medicare", "FUTA": "Federal unemployment (FUTA)"}
 
 
 def _money(v) -> str:
@@ -80,8 +83,9 @@ def _tax_name(code: str) -> str:
     if code in TAX_NAMES:
         return TAX_NAMES[code]
     st, _, kind = code.partition("_")
-    return {"SUI": f"{st} 州失业保险", "SUI_EE": f"{st} 州失业保险（员工）", "PFML": "华盛顿带薪假",
-            "CARES": "WA Cares", "LNI": "华盛顿工伤保险", "MBT": "内华达 MBT"}.get(kind, code)
+    return {"SUI": f"{st} unemployment insurance", "SUI_EE": f"{st} unemployment insurance (employee)",
+            "PFML": "WA Paid Family & Medical Leave", "CARES": "WA Cares", "LNI": "WA L&I workers' comp",
+            "MBT": "NV Modified Business Tax"}.get(kind, code)
 
 
 templates.env.filters["money"] = _money
@@ -123,7 +127,7 @@ def current_client(session: Session, user: User, request: Request) -> Client:
     wanted = request.query_params.get("client") or request.cookies.get("cpa_client")
     clients = svc.list_clients(session, user)
     if not clients:
-        raise svc.InvalidRequest("这个账户下还没有客户公司")
+        raise svc.InvalidRequest("No business set up under this account yet")
     for c in clients:
         if wanted and str(c.id) == str(wanted):
             return c
@@ -148,7 +152,7 @@ def dec(v, default="0") -> Decimal:
     try:
         return Decimal(v)
     except InvalidOperation:
-        raise svc.InvalidRequest(f"“{v}”不是有效的金额") from None
+        raise svc.InvalidRequest(f"\"{v}\" is not a valid amount") from None
 
 
 def date(v) -> dt.date | None:
@@ -181,7 +185,7 @@ async def signup(request: Request, session: Session = Depends(db)):
         session.rollback()
         return render(request, "signup.html", form=f, error=str(e), status_code=422)
     token = svc.issue_token(session, user)
-    resp = go("/app", "注册成功。先添加第一名员工吧。")
+    resp = go("/app", "You're signed up. Start by adding your first employee.")
     resp.set_cookie(COOKIE, token, httponly=True, samesite="lax", max_age=60 * 60 * 24 * 14)
     return resp
 
@@ -196,7 +200,7 @@ async def login(request: Request, session: Session = Depends(db)):
     f = await request.form()
     user = svc.authenticate(session, f.get("email", ""), f.get("password", ""))
     if user is None:
-        return render(request, "login.html", error="邮箱或密码不对", status_code=401)
+        return render(request, "login.html", error="Wrong email or password", status_code=401)
     resp = go("/app")
     resp.set_cookie(COOKIE, svc.issue_token(session, user), httponly=True, samesite="lax", max_age=60 * 60 * 24 * 14)
     return resp
@@ -275,7 +279,7 @@ async def employee_create(request: Request, user: User = Depends(web_user), sess
     except (svc.InvalidRequest, ValueError) as e:
         session.rollback()
         return render(request, "employee_form.html", user, client, form=f, emp=None, error=str(e), status_code=422)
-    return go(f"/app/employees/{emp.id}", f"已添加 {emp.first_name} {emp.last_name}。入职 20 天内要报新员工，已加到待办。")
+    return go(f"/app/employees/{emp.id}", f"Added {emp.first_name} {emp.last_name}. New hires must be reported to the state within 20 days; it's on your to-do list.")
 
 
 @router.get("/employees/{emp_id}")
@@ -299,8 +303,8 @@ async def employee_update(emp_id: int, request: Request, user: User = Depends(we
         svc.update_employee(session, user, emp_id, **changes)
     except svc.InvalidRequest as e:
         session.rollback()
-        return go(f"/app/employees/{emp_id}", f"没保存：{e}")
-    return go(f"/app/employees/{emp_id}", "已保存，下次发薪起生效。")
+        return go(f"/app/employees/{emp_id}", f"Not saved: {e}")
+    return go(f"/app/employees/{emp_id}", "Saved. Takes effect from the next payroll.")
 
 
 @router.post("/employees/{emp_id}/w4")
@@ -310,8 +314,8 @@ async def employee_w4(emp_id: int, request: Request, user: User = Depends(web_us
         svc.add_w4(session, user, emp_id, date(f.get("effective_from")) or dt.date.today(), _w4_from_form(f))
     except (svc.InvalidRequest, ValueError) as e:
         session.rollback()
-        return go(f"/app/employees/{emp_id}", f"没保存：{e}")
-    return go(f"/app/employees/{emp_id}", "新的 W-4 已保存，旧的会保留，补算时按当时的版本。")
+        return go(f"/app/employees/{emp_id}", f"Not saved: {e}")
+    return go(f"/app/employees/{emp_id}", "New W-4 saved. Earlier versions are kept for recalculating past pay.")
 
 
 # ---------- payroll ----------
@@ -353,13 +357,13 @@ async def payroll_create(request: Request, user: User = Depends(web_user), sessi
             continue   # no work this period: no stub, so they don't count on 941 line 1
         items.append({"employee_id": emp.id, "hours": hours, "overtime_hours": ot, "bonus": bonus, "deductions": deductions})
     if not items:
-        return go("/app/payroll", "没算成：这一期没有人有工时或工资。")
+        return go("/app/payroll", "Not calculated: nobody has hours or pay this period.")
     try:
         run = svc.create_pay_run(session, user, client.id, date(f.get("period_start")), date(f.get("period_end")),
                                  date(f.get("pay_date")), items)
     except (svc.InvalidRequest, ValueError, TypeError) as e:
         session.rollback()
-        return go("/app/payroll", f"没算成：{e}")
+        return go("/app/payroll", f"Not calculated: {e}")
     return go(f"/app/payroll/{run.id}")
 
 
@@ -390,20 +394,20 @@ def payroll_approve(run_id: int, user: User = Depends(web_user), session: Sessio
         svc.approve_pay_run(session, user, run_id)
     except svc.InvalidRequest as e:
         return go(f"/app/payroll/{run_id}", str(e))
-    return go(f"/app/payroll/{run_id}", "发薪已确认：工资单已生成，已自动记账，缴税提醒已加到待办。")
+    return go(f"/app/payroll/{run_id}", "Payroll approved: pay stubs are ready, the books are updated and tax deposits are on your to-do list.")
 
 
 @router.post("/payroll/{run_id}/delete")
 def payroll_delete(run_id: int, user: User = Depends(web_user), session: Session = Depends(db)):
     svc.delete_draft_pay_run(session, user, run_id)
-    return go("/app/payroll", "草稿已删除。")
+    return go("/app/payroll", "Draft deleted.")
 
 
 @router.get("/stubs/{stub_id}")
 def stub(stub_id: int, request: Request, user: User = Depends(web_user), session: Session = Depends(db)):
     s = session.get(PayStub, stub_id)
     if s is None or s.firm_id != user.firm_id:
-        raise svc.NotFound("工资单不存在")
+        raise svc.NotFound("Pay stub not found")
     emp = svc.get_employee(session, user, s.employee_id)
     client = svc.get_client(session, user, emp.client_id)
     ytd = list(session.scalars(select(PayStub).join(PayRun).where(
@@ -441,8 +445,8 @@ async def contractor_create(request: Request, user: User = Depends(web_user), se
                                   email=f.get("email") or None)
     except svc.InvalidRequest as e:
         session.rollback()
-        return go("/app/contractors", f"没保存：{e}")
-    return go(f"/app/contractors/{c.id}", f"已添加 {c.name}。")
+        return go("/app/contractors", f"Not saved: {e}")
+    return go(f"/app/contractors/{c.id}", f"Added {c.name}.")
 
 
 @router.get("/contractors/{cid}")
@@ -462,10 +466,10 @@ async def contractor_pay(cid: int, request: Request, user: User = Depends(web_us
                                amount=dec(f.get("amount")), method=f.get("method", "check"), memo=f.get("memo") or None)
     except svc.InvalidRequest as e:
         session.rollback()
-        return go(f"/app/contractors/{cid}", f"没保存：{e}")
-    msg = "付款已记账。"
+        return go(f"/app/contractors/{cid}", f"Not saved: {e}")
+    msg = "Payment recorded."
     if p.backup_withholding:
-        msg += f" 因为没有 W-9，扣下了 {_money(p.backup_withholding)}（24%），要在 945 上报给 IRS。"
+        msg += f" No W-9, so {_money(p.backup_withholding)} (24%) was withheld; report it to the IRS on Form 945."
     return go(f"/app/contractors/{cid}", msg)
 
 
@@ -477,8 +481,8 @@ async def contractor_w9(cid: int, request: Request, user: User = Depends(web_use
                       received_on=date(f.get("received_on")) or dt.date.today())
     except svc.InvalidRequest as e:
         session.rollback()
-        return go(f"/app/contractors/{cid}", f"没保存：{e}")
-    return go(f"/app/contractors/{cid}", "W-9 已保存，以后付款不用再扣 24%。")
+        return go(f"/app/contractors/{cid}", f"Not saved: {e}")
+    return go(f"/app/contractors/{cid}", "W-9 saved. Future payments won't have 24% withheld.")
 
 
 # ---------- taxes and forms ----------
@@ -500,7 +504,7 @@ def taxes(request: Request, user: User = Depends(web_user), session: Session = D
 def _deadline(session: Session, user: User, deadline_id: int):
     d = session.get(Deadline, deadline_id)
     if d is None or d.firm_id != user.firm_id:
-        raise svc.NotFound("截止日不存在")
+        raise svc.NotFound("Deadline not found")
     return d, svc.get_client(session, user, d.client_id)
 
 
@@ -541,7 +545,7 @@ def taxes_kind(year: int, kind: str, request: Request, user: User = Depends(web_
     d = session.scalar(select(Deadline).where(Deadline.client_id == client.id, Deadline.kind == kind,
                                               Deadline.period_label == str(year)))
     if d is None:
-        return go(f"/app/taxes?year={year}", f"{year} 年没有 {kind} 这一项。")
+        return go(f"/app/taxes?year={year}", f"No {kind} for {year}.")
     return go(f"/app/deadlines/{d.id}")
 
 
@@ -558,14 +562,14 @@ async def owner_profile(request: Request, user: User = Depends(web_user), sessio
             payments={year: [dec(f.get(f"paid{i}")) for i in range(1, 5)]})
     except svc.InvalidRequest as e:
         session.rollback()
-        return go("/app/taxes", f"没保存：{e}")
-    return go("/app/taxes", "已保存。")
+        return go("/app/taxes", f"Not saved: {e}")
+    return go("/app/taxes", "Saved.")
 
 
 @router.post("/deadlines/{deadline_id}/done")
 def deadline_done(deadline_id: int, request: Request, user: User = Depends(web_user), session: Session = Depends(db)):
     svc.set_deadline_status(session, user, deadline_id, "done")
-    return go(request.headers.get("referer", "/app/taxes").split("?")[0], "已标记完成。")
+    return go(request.headers.get("referer", "/app/taxes").split("?")[0], "Marked done.")
 
 
 @router.get("/forms/w2/{year}")
@@ -622,8 +626,8 @@ async def books_import(request: Request, user: User = Depends(web_user), session
         n = len(ledger.import_bank_csv(session, client, text))
     except (KeyError, ValueError) as e:
         session.rollback()
-        return go("/app/books", f"导入失败：CSV 需要 date, description, amount 三列（{e}）")
-    return go("/app/books", f"导入了 {n} 笔流水，重复的已自动跳过。")
+        return go("/app/books", f"Import failed: the CSV needs date, description and amount columns ({e})")
+    return go("/app/books", f"Imported {n} transactions; duplicates were skipped.")
 
 
 @router.post("/books/categorize/{entry_id}")
@@ -634,8 +638,8 @@ async def books_categorize(entry_id: int, request: Request, user: User = Depends
     try:
         ledger.reclassify(session, client, entry_id, f.get("account", ""))
     except (KeyError, ValueError) as e:
-        return go("/app/books", f"没改成：{e}")
-    return go("/app/books", "已分类。")
+        return go("/app/books", f"Not changed: {e}")
+    return go("/app/books", "Categorized.")
 
 
 # ---------- settings ----------
@@ -667,8 +671,8 @@ async def settings_save(request: Request, user: User = Depends(web_user), sessio
                 lni_employee_hourly=dec(f.get(f"lni_ee_{st}")) if f.get(f"lni_ee_{st}") else None)
     except (svc.InvalidRequest, ValueError) as e:
         session.rollback()
-        return go("/app/settings", f"没保存：{e}")
-    return go("/app/settings", "公司信息已保存。")
+        return go("/app/settings", f"Not saved: {e}")
+    return go("/app/settings", "Company details saved.")
 
 
 @router.post("/settings/invite")
@@ -680,8 +684,8 @@ async def settings_invite(request: Request, user: User = Depends(web_user), sess
         temp = svc.reset_password_token(session, new)
     except (svc.InvalidRequest, svc.Forbidden) as e:
         session.rollback()
-        return go("/app/settings", f"没邀请成功：{e}")
-    return go("/app/settings", f"已添加 {new.email}。把这个临时密码发给对方登录：{temp}")
+        return go("/app/settings", f"Invite failed: {e}")
+    return go("/app/settings", f"Added {new.email}. Send them this temporary password to sign in: {temp}")
 
 
 # ---------- errors ----------

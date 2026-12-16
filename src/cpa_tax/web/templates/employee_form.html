@@ -1,37 +1,37 @@
 {% extends "base.html" %}
 {% block main %}
-<div class="head"><div><h1>添加员工</h1><p class="sub">照着员工交来的 W-4 填。SSN 会加密保存，页面上只显示后四位。</p></div></div>
+<div class="head"><div><h1>Add employee</h1><p class="sub">Fill this in from the employee's W-4. The SSN is stored encrypted and only the last 4 digits are shown.</p></div></div>
 <form method="post" class="card">
-<fieldset><legend>基本信息</legend>
+<fieldset><legend>Basics</legend>
 <div class="fields">
-<label class="f">名（First name）<input name="first_name" required value="{{ form.first_name or '' }}"></label>
-<label class="f">姓（Last name）<input name="last_name" required value="{{ form.last_name or '' }}"></label>
+<label class="f">First name<input name="first_name" required value="{{ form.first_name or '' }}"></label>
+<label class="f">Last name<input name="last_name" required value="{{ form.last_name or '' }}"></label>
 <label class="f">SSN<input name="ssn" required placeholder="123-45-6789" value="{{ form.ssn or '' }}"></label>
-<label class="f">职位<input name="job_title" placeholder="水管工" value="{{ form.job_title or '' }}"></label>
-<label class="f">邮箱 <small>用来发工资单，可不填</small><input name="email" type="email" value="{{ form.email or '' }}"></label>
-<label class="f">入职日期<input name="hire_date" type="date" required value="{{ form.hire_date or '' }}"></label>
+<label class="f">Job title<input name="job_title" placeholder="Plumber" value="{{ form.job_title or '' }}"></label>
+<label class="f">Email <small>for pay stubs, optional</small><input name="email" type="email" value="{{ form.email or '' }}"></label>
+<label class="f">Hire date<input name="hire_date" type="date" required value="{{ form.hire_date or '' }}"></label>
 </div></fieldset>
-<fieldset><legend>工作</legend>
+<fieldset><legend>Job</legend>
 <div class="fields">
-<label class="f">员工类型<select name="employment_type">{% for k, v in EMPLOYMENT_NAMES.items() %}<option value="{{ k }}" {{ 'selected' if form.employment_type == k }}>{{ v }}</option>{% endfor %}</select></label>
-<label class="f">工作州<select name="work_state">{% for s in STATES %}<option value="{{ s }}" {{ 'selected' if form.work_state == s }}>{{ STATE_NAMES[s] }}（{{ s }}）</option>{% endfor %}</select></label>
-<label class="f">居住州 <small>和工作州不同才需要改</small><input name="resident_state" maxlength="2" placeholder="同工作州" value="{{ form.resident_state or '' }}"></label>
-<label class="f">付薪方式<select name="pay_type"><option value="hourly" {{ 'selected' if form.pay_type == 'hourly' }}>按小时</option><option value="salary" {{ 'selected' if form.pay_type == 'salary' }}>固定工资</option></select></label>
-<label class="f">工资 <small>按小时：填时薪；固定工资：填一年的总额</small><input name="pay_rate" required inputmode="decimal" placeholder="25.00" value="{{ form.pay_rate or '' }}"></label>
-<label class="f">发薪频率<select name="pay_frequency">{% for k, v in FREQ_NAMES.items() %}<option value="{{ k }}" {{ 'selected' if (form.pay_frequency or 'biweekly') == k }}>{{ v }}</option>{% endfor %}</select></label>
+<label class="f">Employee type<select name="employment_type">{% for k, v in EMPLOYMENT_NAMES.items() %}<option value="{{ k }}" {{ 'selected' if form.employment_type == k }}>{{ v }}</option>{% endfor %}</select></label>
+<label class="f">Work state<select name="work_state">{% for s in STATES %}<option value="{{ s }}" {{ 'selected' if form.work_state == s }}>{{ STATE_NAMES[s] }} ({{ s }})</option>{% endfor %}</select></label>
+<label class="f">Resident state <small>only if different from work state</small><input name="resident_state" maxlength="2" placeholder="Same as work state" value="{{ form.resident_state or '' }}"></label>
+<label class="f">Pay type<select name="pay_type"><option value="hourly" {{ 'selected' if form.pay_type == 'hourly' }}>Hourly</option><option value="salary" {{ 'selected' if form.pay_type == 'salary' }}>Salary</option></select></label>
+<label class="f">Pay rate <small>hourly: rate per hour; salary: yearly amount</small><input name="pay_rate" required inputmode="decimal" placeholder="25.00" value="{{ form.pay_rate or '' }}"></label>
+<label class="f">Pay frequency<select name="pay_frequency">{% for k, v in FREQ_NAMES.items() %}<option value="{{ k }}" {{ 'selected' if (form.pay_frequency or 'biweekly') == k }}>{{ v }}</option>{% endfor %}</select></label>
 </div>
-<div class="actions"><label class="check"><input type="checkbox" name="wa_cares_exempt" {{ 'checked' if form.wa_cares_exempt }}> 员工有 WA Cares 豁免函（只适用于华盛顿州）</label></div>
+<div class="actions"><label class="check"><input type="checkbox" name="wa_cares_exempt" {{ 'checked' if form.wa_cares_exempt }}> Employee has a WA Cares exemption letter (Washington only)</label></div>
 </fieldset>
-<fieldset><legend>地址（印在 W-2 上）</legend>
+<fieldset><legend>Address (printed on the W-2)</legend>
 <div class="fields">
-<label class="f">街道<input name="street" value="{{ form.street or '' }}"></label>
-<label class="f">城市<input name="city" value="{{ form.city or '' }}"></label>
-<label class="f">州<input name="state" maxlength="2" value="{{ form.state or '' }}"></label>
-<label class="f">邮编<input name="zip" value="{{ form.zip or '' }}"></label>
+<label class="f">Street<input name="street" value="{{ form.street or '' }}"></label>
+<label class="f">City<input name="city" value="{{ form.city or '' }}"></label>
+<label class="f">State<input name="state" maxlength="2" value="{{ form.state or '' }}"></label>
+<label class="f">ZIP<input name="zip" value="{{ form.zip or '' }}"></label>
 </div></fieldset>
-<fieldset><legend>联邦 W-4</legend>
+<fieldset><legend>Federal W-4</legend>
 {% with w = form %}{% include "_w4_fields.html" %}{% endwith %}
 </fieldset>
-<div class="actions"><button class="btn primary" type="submit">保存员工</button><a class="btn" href="/app/employees">取消</a></div>
+<div class="actions"><button class="btn primary" type="submit">Save employee</button><a class="btn" href="/app/employees">Cancel</a></div>
 </form>
 {% endblock %}

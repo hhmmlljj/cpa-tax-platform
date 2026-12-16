@@ -633,17 +633,17 @@ def todo(session: Session, user: User, client_id: int, today: dt.date, days: int
                          "description": d.description, "days_left": (d.due_date - today).days})
     missing = []
     if not client.ein_last4 and list_employees(session, user, client.id):
-        missing.append({"key": "ein", "text": "公司还没有填 EIN。有员工就必须有 EIN，941 和 W-2 都要用。"})
+        missing.append({"key": "ein", "text": "Your EIN is missing. Any business with employees needs one; it goes on every 941 and W-2."})
     for sa in client.state_accounts:
         if sa.sui_rate is None:
             missing.append({"key": f"sui_rate_{sa.state}",
-                            "text": f"{sa.state} 州失业保险费率还没填，现在按新公司默认费率算。收到州政府的费率通知后填进来。"})
+                            "text": f"Your {sa.state} unemployment insurance rate is missing, so the new-employer default rate is used. Enter it when the state sends your rate notice."})
     for row in contractors.contractor_summary(session, user, client.id, today.year):
         if row["missing_w9"] or (not row["w9_on_file"] and row["reportable"] > 0 and row["entity_type"] != "corporation"):
             missing.append({"key": f"w9_{row['contractor_id']}",
-                            "text": f"承包商 {row['name']} 还没交 W-9。今年已付 ${row['paid_total']:,}，没有税号的话之后每笔付款要扣 24%。"})
+                            "text": f"Contractor {row['name']} hasn't given you a W-9. You've paid ${row['paid_total']:,} this year; without a tax ID, 24% must be withheld from future payments."})
     if client.entity_type in ("sole_prop", "single_member_llc", "partnership") and "prior_year_tax" not in (client.owner_tax or {}):
-        missing.append({"key": "owner_tax", "text": "还没填你去年的个人税额，填了才能算出每季度该预交多少。"})
+        missing.append({"key": "owner_tax", "text": "Enter last year's personal tax so we can work out your quarterly estimated payments."})
     return {"client_id": client.id, "today": today, "upcoming": upcoming, "missing": missing}
 
 
