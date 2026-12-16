@@ -1,0 +1,47 @@
+# Owner-side federal taxes for self-employed business owners.
+rules:
+  - jurisdiction: US
+    code: SE_TAX
+    name: Self-employment tax (Schedule SE)
+    payer: owner
+    method: schedule_se
+    versions:
+      - effective_from: 2026-01-01
+        # Net earnings = 92.35% of net profit; 12.4% Social Security up to the
+        # wage base (less W-2 Social Security wages), 2.9% Medicare on all.
+        # No SE tax when net earnings are under $400. Half is deductible.
+        params:
+          net_earnings_factor: 0.9235
+          ss_rate: 0.124
+          medicare_rate: 0.029
+          ss_wage_base: "ref:US/SS/wage_base"
+          minimum_net_earnings: 400
+          addl_medicare_rate: 0.009
+          addl_medicare_threshold: {single: 200000, hoh: 200000, mfj: 250000, mfs: 125000}
+        citations:
+          - title: IRS Schedule SE (Form 1040) instructions; 26 U.S.C. 1401, 1402
+            url: https://www.irs.gov/forms-pubs/about-schedule-se-form-1040
+          - title: IRS Form 8959 (Additional Medicare Tax) instructions
+            url: https://www.irs.gov/forms-pubs/about-form-8959
+  - jurisdiction: US
+    code: ESTIMATED_TAX
+    name: Individual estimated tax safe harbor (Form 1040-ES)
+    payer: owner
+    method: safe_harbor
+    versions:
+      - effective_from: 2026-01-01
+        # Pay the smaller of 90% of this year's tax or 100% of last year's
+        # (110% if last year's AGI was over $150,000, $75,000 if married
+        # filing separately), in four equal installments. No penalty if the
+        # balance due is under $1,000.
+        params:
+          current_year_pct: 0.90
+          prior_year_pct: 1.00
+          prior_year_pct_high_income: 1.10
+          high_income_agi: {single: 150000, hoh: 150000, mfj: 150000, mfs: 75000}
+          penalty_floor: 1000
+        citations:
+          - title: IRS Form 1040-ES (2026), Who Must Make Estimated Tax Payments
+            url: https://www.irs.gov/forms-pubs/about-form-1040-es
+          - title: 26 U.S.C. 6654(d)
+            url: https://www.law.cornell.edu/uscode/text/26/6654
