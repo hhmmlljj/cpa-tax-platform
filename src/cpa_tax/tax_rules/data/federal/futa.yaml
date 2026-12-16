@@ -1,0 +1,14 @@
+jurisdiction: US
+code: FUTA
+name: Federal unemployment tax
+payer: employer
+method: percent_capped
+versions:
+  - effective_from: 2026-01-01
+    # 6.0% gross less the maximum 5.4% state credit = 0.6% net. Credit
+    # reduction states add to the employer rate at year end (Form 940
+    # Schedule A); none of the launch states are credit reduction states.
+    params: {employer_rate: 0.006, gross_rate: 0.060, max_state_credit: 0.054, wage_base: 7000}
+    citations:
+      - title: 26 U.S.C. 3301, 3306(b)(1); IRS Pub 15 section 14
+        url: https://www.irs.gov/publications/p15

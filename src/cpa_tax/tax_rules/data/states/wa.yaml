@@ -1,0 +1,58 @@
+# Washington: no state income tax. Unemployment insurance, Paid Family and
+# Medical Leave, WA Cares (long-term care) and Labor & Industries workers' comp.
+rules:
+  - jurisdiction: WA
+    code: WA_SUI
+    name: Washington unemployment insurance
+    payer: employer
+    method: percent_capped
+    rate_source: client      # each employer has an assigned rate; default below is the new-employer rate
+    versions:
+      - effective_from: 2026-01-01
+        params: {employer_rate: 0.010, wage_base: 78200}
+        citations:
+          - {title: "Washington ESD, how tax rates are determined", url: "https://esd.wa.gov/employer-taxes/tax-rates"}
+          - {title: "2027 SUTA wage bases by state (Payroll Detective, compiled from state agencies)", url: "https://www.payrolldetective.com/payroll-tax/2027-suta-wage-bases"}
+      - effective_from: 2027-01-01
+        params: {employer_rate: 0.010, wage_base: 82000}
+        citations:
+          - {title: "Washington ESD, how tax rates are determined", url: "https://esd.wa.gov/employer-taxes/tax-rates"}
+          - {title: "2027 SUTA wage bases by state (Payroll Detective, compiled from state agencies)", url: "https://www.payrolldetective.com/payroll-tax/2027-suta-wage-bases"}
+  - jurisdiction: WA
+    code: WA_PFML
+    name: Washington Paid Family and Medical Leave
+    payer: both
+    method: percent_split
+    versions:
+      - effective_from: 2026-01-01
+        # Premiums apply up to the Social Security wage base (RCW 50A.10.030).
+        # Employers with fewer than 50 WA employees need not pay the employer share.
+        params: {total_rate: 0.0113, employee_share: 0.7143, employer_share: 0.2857, wage_base: "ref:US/SS/wage_base", small_employer_threshold: 50}
+        citations:
+          - {title: "WA ESD, PFML premium rate increases to 1.13% in 2026", url: "https://esd.wa.gov/about-us/news-release/2025/paid-family-medical-leave-premium-rate-increases-113-2026"}
+      - effective_from: 2027-01-01
+        params: {total_rate: 0.012, employee_share: 0.707, employer_share: 0.293, wage_base: "ref:US/SS/wage_base", small_employer_threshold: 50}
+        citations:
+          - {title: "WA ESD, PFML premium rate increases to 1.2% in 2027", url: "https://esd.wa.gov/node/3525"}
+  - jurisdiction: WA
+    code: WA_CARES
+    name: WA Cares Fund (long-term services and supports)
+    payer: employee
+    method: percent_capped
+    exemptible: true          # employees with an approved exemption letter are not charged
+    versions:
+      - effective_from: 2026-01-01
+        params: {employee_rate: 0.0058, wage_base: null}
+        citations:
+          - {title: "WA Cares Fund, employer information", url: "https://wacaresfund.wa.gov/employers"}
+  - jurisdiction: WA
+    code: WA_LNI
+    name: Washington Labor & Industries workers' compensation
+    payer: both
+    method: hourly
+    rate_source: client       # risk-class hourly rates and the employee share come from the client's L&I account
+    versions:
+      - effective_from: 2026-01-01
+        params: {}
+        citations:
+          - {title: "WA L&I, 2027 workers' comp rates", url: "https://lni.wa.gov/2027Rates"}

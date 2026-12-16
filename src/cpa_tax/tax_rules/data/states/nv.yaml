@@ -1,0 +1,32 @@
+# Nevada: no state income tax. Unemployment insurance plus the employer-paid
+# Modified Business Tax (computed on quarterly wages, see forms/quarterly.py).
+rules:
+  - jurisdiction: NV
+    code: NV_SUI
+    name: Nevada unemployment insurance
+    payer: employer
+    method: percent_capped
+    rate_source: client      # each employer has an assigned rate; default below is the new-employer rate
+    versions:
+      - effective_from: 2026-01-01
+        params: {employer_rate: 0.0295, wage_base: 43700}
+        citations:
+          - {title: "NRS 612.540; Nevada DETR employer contributions", url: "https://detr.nv.gov/Page/Employer_Contributions"}
+          - {title: "2027 SUTA wage bases by state (Payroll Detective, compiled from state agencies)", url: "https://www.payrolldetective.com/payroll-tax/2027-suta-wage-bases"}
+      - effective_from: 2027-01-01
+        params: {employer_rate: 0.0295, wage_base: 45400}
+        citations:
+          - {title: "NRS 612.540; Nevada DETR employer contributions", url: "https://detr.nv.gov/Page/Employer_Contributions"}
+          - {title: "2027 SUTA wage bases by state (Payroll Detective, compiled from state agencies)", url: "https://www.payrolldetective.com/payroll-tax/2027-suta-wage-bases"}
+  - jurisdiction: NV
+    code: NV_MBT
+    name: Nevada Modified Business Tax (general business)
+    payer: employer
+    method: quarterly_excess
+    versions:
+      - effective_from: 2026-01-01
+        # 1.17% of quarterly gross wages over $50,000, after deducting
+        # employer-paid health benefits.
+        params: {employer_rate: 0.0117, quarterly_exemption: 50000}
+        citations:
+          - {title: "Nevada Dept. of Taxation, Modified Business Tax", url: "https://tax.nv.gov/tax-types/modified-business-tax"}

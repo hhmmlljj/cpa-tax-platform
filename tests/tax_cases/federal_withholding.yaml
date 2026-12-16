@@ -1,0 +1,135 @@
+# Paycheck cases worked by hand from IRS Pub 15-T Worksheet 1A.
+# Each case shows its arithmetic so a CPA can check it without reading code.
+# Format: input -> expected amounts. "CODE" means the employee line,
+# "CODE/employer" the employer line. Add cases freely; no Python needed.
+
+- name: 2026 single biweekly $3,000, standard schedule
+  derivation: |
+    1c 3,000 x 26 = 78,000; 1g 8,600; 1i 69,400
+    Single standard row A 57,900, C 5,800, 22%: 5,800 + 11,500 x 0.22 = 8,330
+    8,330 / 26 = 320.38
+  input:
+    pay_date: 2026-06-05
+    frequency: biweekly
+    work_state: TX
+    earnings: [{code: regular, amount: "3000"}]
+    w4: {filing_status: single}
+  expect:
+    FIT: "320.38"
+    SS: "186.00"
+    SS/employer: "186.00"
+    MEDICARE: "43.50"
+    MEDICARE/employer: "43.50"
+    FUTA/employer: "18.00"
+    TX_SUI/employer: "81.00"     # 3,000 x 2.7% new-employer rate
+    net_pay: "2450.12"
+
+- name: 2026 married filing jointly monthly $8,000 with $4,000 Step 3 credit
+  derivation: |
+    1c 8,000 x 12 = 96,000; 1g 12,900; 1i 83,100
+    MFJ standard row A 44,100, C 2,480, 12%: 2,480 + 39,000 x 0.12 = 7,160
+    7,160 / 12 = 596.67; Step 3 4,000 / 12 = 333.33; 596.6667 - 333.3333 = 263.33
+  input:
+    pay_date: 2026-03-31
+    frequency: monthly
+    work_state: FL
+    earnings: [{code: regular, amount: "8000"}]
+    w4: {filing_status: mfj, dependents_credit: "4000"}
+  expect:
+    FIT: "263.33"
+    SS: "496.00"
+    MEDICARE: "116.00"
+
+- name: 2026 head of household weekly $1,200, Step 2 checkbox
+  derivation: |
+    1c 1,200 x 52 = 62,400; checkbox so 1g = 0; 1i 62,400
+    HOH checkbox row A 45,800, C 3,870, 22%: 3,870 + 16,600 x 0.22 = 7,522
+    7,522 / 52 = 144.65
+  input:
+    pay_date: 2026-09-11
+    frequency: weekly
+    work_state: WY
+    earnings: [{code: regular, amount: "1200"}]
+    w4: {filing_status: hoh, step2_checkbox: true}
+  expect:
+    FIT: "144.65"
+
+- name: 2027 single biweekly $3,000 uses the 2027 tables
+  derivation: |
+    1i 78,000 - 8,600 = 69,400
+    2027 single standard row A 60,025, C 5,987, 22%: 5,987 + 9,375 x 0.22 = 8,049.50
+    8,049.50 / 26 = 309.60
+  input:
+    pay_date: 2027-01-08
+    frequency: biweekly
+    work_state: TX
+    earnings: [{code: regular, amount: "3000"}]
+    w4: {filing_status: single}
+  expect:
+    FIT: "309.60"
+
+- name: 2026 pre-2020 W-4, married, 2 allowances, semimonthly $4,000
+  derivation: |
+    1c 4,000 x 24 = 96,000; 1k 2 x 4,300 = 8,600; 1l 87,400
+    Married uses MFJ standard row A 44,100, C 2,480, 12%: 2,480 + 43,300 x 0.12 = 7,676
+    7,676 / 24 = 319.83
+  input:
+    pay_date: 2026-04-15
+    frequency: semimonthly
+    work_state: NH
+    earnings: [{code: regular, amount: "4000"}]
+    w4: {filing_status: mfj, form_version: pre2020, allowances: 2}
+  expect:
+    FIT: "319.83"
+
+- name: Extra withholding and Step 4(b) deductions
+  derivation: |
+    1c 2,500 x 26 = 65,000; 1h = 4(b) 6,000 + 1g 8,600 = 14,600; 1i 50,400
+    Single standard row A 19,900, C 1,240, 12%: 1,240 + 30,500 x 0.12 = 4,900
+    4,900 / 26 = 188.46; plus Step 4(c) 25.00 = 213.46
+  input:
+    pay_date: 2026-07-17
+    frequency: biweekly
+    work_state: SD
+    earnings: [{code: regular, amount: "2500"}]
+    w4: {filing_status: single, deductions: "6000", extra_withholding: "25"}
+  expect:
+    FIT: "213.46"
+
+- name: Low wage below the zero bracket
+  derivation: |
+    1c 300 x 52 = 15,600; 1i 15,600 - 8,600 = 7,000 < 7,500 -> 0
+  input:
+    pay_date: 2026-02-06
+    frequency: weekly
+    work_state: TN
+    earnings: [{code: regular, amount: "300"}]
+    w4: {filing_status: single}
+  expect:
+    FIT: "0.00"
+
+- name: Bonus withheld at the 22% supplemental flat rate
+  derivation: |
+    Regular 3,000 -> 320.38 (case 1); bonus 1,000 x 22% = 220.00; total 540.38
+  input:
+    pay_date: 2026-12-18
+    frequency: biweekly
+    work_state: TX
+    earnings:
+      - {code: regular, amount: "3000"}
+      - {code: bonus, amount: "1000", supplemental: true}
+    w4: {filing_status: single}
+  expect:
+    FIT: "540.38"
+    SS: "248.00"
+
+- name: Exempt W-4 withholds no income tax but still FICA
+  input:
+    pay_date: 2026-05-01
+    frequency: biweekly
+    work_state: TX
+    earnings: [{code: regular, amount: "2000"}]
+    w4: {filing_status: single, exempt: true}
+  expect:
+    FIT: "0.00"
+    SS: "124.00"

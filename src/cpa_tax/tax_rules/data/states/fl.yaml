@@ -1,0 +1,14 @@
+# Florida: no state income tax. Reemployment tax only.
+rules:
+  - jurisdiction: FL
+    code: FL_SUI
+    name: Florida reemployment tax
+    payer: employer
+    method: percent_capped
+    rate_source: client      # each employer has an assigned rate; default below is the new-employer rate
+    versions:
+      - effective_from: 2026-01-01
+        params: {employer_rate: 0.027, wage_base: 7000}
+        citations:
+          - {title: "Fla. Stat. 443.1217 (wage base), 443.131 (initial rate 2.7%)", url: "https://floridarevenue.com/taxes/taxesfees/Pages/reemployment.aspx"}
+          - {title: "2027 SUTA wage bases by state (Payroll Detective, compiled from state agencies)", url: "https://www.payrolldetective.com/payroll-tax/2027-suta-wage-bases"}
