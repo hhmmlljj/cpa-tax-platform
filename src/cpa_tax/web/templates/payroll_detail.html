@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><p class="sub"><a href="/app/payroll">发薪</a></p><h1>{{ run.pay_date }} 发薪</h1>
+<p class="sub">工资期 {{ run.period_start }} – {{ run.period_end }} · {% if run.status == 'approved' %}<span class="pill ok">已确认</span>{% else %}<span class="pill warn">草稿：核对后点“确认发薪”</span>{% endif %}</p></div></div>
+
+<div class="grid">
+<div class="card"><div class="label">员工到手（实发）</div><div class="big">{{ tot.net|money }}</div></div>
+<div class="card"><div class="label">从工资里代扣的税</div><div class="big">{{ tot.ee|money }}</div></div>
+<div class="card"><div class="label">公司另付的税</div><div class="big">{{ tot.er|money }}</div></div>
+<div class="card dark"><div class="label">公司总成本</div><div class="big">{{ (tot.gross + tot.er)|money }}</div></div>
+</div>
+
+<section class="card">
+<div class="tbl"><table>
+<thead><tr><th>员工</th><th class="n">应发</th><th class="n">税前扣款</th><th class="n">联邦所得税</th><th class="n">社保</th><th class="n">医保</th><th class="n">州里的</th><th class="n">实发</th><th class="n">公司另付</th><th></th></tr></thead>
+<tbody>
+{% for r in rows %}
+<tr><td><b>{{ r.emp.first_name }} {{ r.emp.last_name }}</b>{% for w in r.stub.warnings %}<br><small class="muted">提示：{{ w|warning }}</small>{% endfor %}</td>
+<td class="n">{{ r.stub.gross|money }}</td><td class="n">{{ r.ded|money }}</td><td class="n">{{ r.fit|money }}</td><td class="n">{{ r.ss|money }}</td><td class="n">{{ r.med|money }}</td><td class="n">{{ r.state|money }}</td>
+<td class="n"><b>{{ r.stub.net_pay|money }}</b></td><td class="n">{{ r.er|money }}</td><td style="white-space:nowrap"><a href="/app/stubs/{{ r.stub.id }}">工资单</a></td></tr>
+{% endfor %}
+<tr class="total"><td>合计</td><td class="n">{{ tot.gross|money }}</td><td class="n">{{ tot.ded|money }}</td><td colspan="4"></td><td class="n">{{ tot.net|money }}</td><td class="n">{{ tot.er|money }}</td><td></td></tr>
+</tbody></table></div>
+<details style="margin-top:12px" class="muted"><summary>这些税是怎么算的？</summary>
+<p>联邦所得税按每人的 W-4 和 IRS Pub 15-T 当年的表计算；社保 6.2%、医保 1.45%，公司再各付一份同样的金额；联邦失业税和州失业保险由公司付，到年度上限就停。每张工资单上都能看到每一项用的是哪条规则和官方出处。</p></details>
+</section>
+
+{% if run.status == 'draft' %}
+<div class="actions noprint">
+<form method="post" action="/app/payroll/{{ run.id }}/approve"><button class="btn go" type="submit">确认发薪</button></form>
+<form method="post" action="/app/payroll/{{ run.id }}/delete"><button class="btn" type="submit">删除草稿，重新填</button></form>
+</div>
+{% else %}
+<div class="card" style="background:#EEF5F1;border-color:#CFE2D7">
+<h2>已确认</h2>
+<ul style="margin:0;padding-left:20px">
+<li>已自动记账：工资费用 {{ tot.gross|money }}，公司工资税 {{ tot.er|money }}。</li>
+<li>这次要交给 IRS 的联邦工资税 {{ deposit|money }}（代扣所得税 + 双方社保医保），截止日已加到待办。</li>
+<li>请用银行转账或支票把实发工资发给员工。</li>
+</ul>
+</div>
+{% endif %}
+{% endblock %}

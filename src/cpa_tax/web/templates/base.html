@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ client.legal_name if client else "小企业薪资报税" }}{% endblock %}</title>
+<link rel="stylesheet" href="/app/static/app.css">
+</head>
+<body>
+{% if user %}
+<div class="shell">
+<aside class="side">
+  <div class="biz"><b>{{ client.legal_name if client else "" }}</b><span>{{ ENTITY_NAMES.get(client.entity_type, "") if client else "" }} · {{ STATE_NAMES.get(client.home_state, client.home_state) if client else "" }}</span></div>
+  <nav aria-label="主导航">
+    {% for key, label, href in [("home","首页","/app"),("employees","员工","/app/employees"),("payroll","发薪","/app/payroll"),("contractors","承包商 / 1099","/app/contractors"),("taxes","税务与申报","/app/taxes"),("books","账本","/app/books"),("settings","公司设置","/app/settings")] %}
+    <a href="{{ href }}" class="{{ 'on' if nav.startswith(key) or (key=='employees' and nav.startswith('employee')) or (key=='payroll' and nav in ('stub',)) or (key=='contractors' and nav.startswith('contractor')) or (key=='taxes' and nav in ('w2','f941','f1099','state_report')) else '' }}">{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <div class="foot">{{ user.name }}<br>
+    <form method="post" action="/app/logout"><button type="submit">退出登录</button></form>
+  </div>
+</aside>
+<main>
+{% if flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}
+{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+{% block main %}{% endblock %}
+</main>
+</div>
+{% else %}
+{% block public %}{% endblock %}
+{% endif %}
+</body>
+</html>

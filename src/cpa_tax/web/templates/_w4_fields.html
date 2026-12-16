@@ -1,0 +1,13 @@
+<div class="fields">
+<label class="f">报税身份（W-4 第 1(c) 步）<select name="filing_status">{% for k, v in FILING_NAMES.items() %}<option value="{{ k }}" {{ 'selected' if (w.filing_status or 'single') == k }}>{{ v }}</option>{% endfor %}</select></label>
+<label class="f">W-4 版本<select name="form_version"><option value="2020" {{ 'selected' if (w.form_version or '2020') == '2020' }}>2020 年及以后的新版</option><option value="pre2020" {{ 'selected' if w.form_version == 'pre2020' }}>2019 年及以前的旧版</option></select></label>
+<label class="f">受抚养人抵免（第 3 步，全年）<input name="dependents_credit" inputmode="decimal" placeholder="0" value="{{ w.dependents_credit or '' }}"></label>
+<label class="f">其他收入（第 4(a) 步，全年）<input name="other_income" inputmode="decimal" placeholder="0" value="{{ w.other_income or '' }}"></label>
+<label class="f">扣除额（第 4(b) 步，全年）<input name="w4_deductions" inputmode="decimal" placeholder="0" value="{{ w.deductions or w.w4_deductions or '' }}"></label>
+<label class="f">每期额外预扣（第 4(c) 步）<input name="extra_withholding" inputmode="decimal" placeholder="0" value="{{ w.extra_withholding or '' }}"></label>
+<label class="f">Allowances <small>只有旧版 W-4 填</small><input name="allowances" inputmode="numeric" placeholder="0" value="{{ w.allowances or '' }}"></label>
+</div>
+<div class="actions">
+<label class="check"><input type="checkbox" name="step2_checkbox" {{ 'checked' if w.step2_checkbox in (True, 'True', 'true') }}> 勾了第 2(c) 步（多份工作或配偶也工作）</label>
+<label class="check"><input type="checkbox" name="exempt" {{ 'checked' if w.exempt in (True, 'True', 'true') }}> 员工写了 Exempt（免预扣）</label>
+</div>

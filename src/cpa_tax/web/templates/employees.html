@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><h1>员工</h1><p class="sub">员工按工资单发薪、代扣税，年底拿 W-2。按单干活、自己报税的请加到“承包商”。</p></div>
+<a class="btn primary" href="/app/employees/new">添加员工</a></div>
+<div class="card tbl">
+<table>
+<thead><tr><th>姓名</th><th>类型</th><th>工作州</th><th>付薪</th><th>W-4 报税身份</th><th>入职</th><th>状态</th></tr></thead>
+<tbody>
+{% for e in employees %}
+{% set cert = e.certificates[-1] if e.certificates else None %}
+<tr>
+<td><a href="/app/employees/{{ e.id }}"><b>{{ e.first_name }} {{ e.last_name }}</b></a><br><small class="muted">{{ e.job_title or '' }} · SSN ···{{ e.ssn_last4 }}</small></td>
+<td>{{ EMPLOYMENT_NAMES.get(e.employment_type, e.employment_type) }}</td>
+<td>{{ e.work_state }}</td>
+<td>{% if e.pay_type == 'hourly' %}{{ e.pay_rate|money }} / 小时{% else %}{{ (e.pay_rate * PERIODS.get(e.pay_frequency, 26))|money }} / 年{% endif %}<br><small class="muted">{{ FREQ_NAMES.get(e.pay_frequency, e.pay_frequency) }}</small></td>
+<td>{{ FILING_NAMES.get(cert.data.filing_status, '') if cert else '—' }}</td>
+<td>{{ e.hire_date }}</td>
+<td>{% if e.termination_date %}<span class="pill">已离职 {{ e.termination_date }}</span>{% else %}<span class="pill ok">在职</span>{% endif %}</td>
+</tr>
+{% else %}
+<tr><td colspan="7" class="muted">还没有员工。点右上角“添加员工”。</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endblock %}

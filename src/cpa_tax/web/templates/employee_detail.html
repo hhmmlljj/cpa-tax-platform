@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><p class="sub"><a href="/app/employees">员工</a></p><h1>{{ emp.first_name }} {{ emp.last_name }}</h1>
+<p class="sub">{{ emp.job_title or '' }} · {{ EMPLOYMENT_NAMES.get(emp.employment_type) }} · 入职 {{ emp.hire_date }} · SSN ···{{ emp.ssn_last4 }}</p></div></div>
+
+<div class="grid">
+<div class="card"><div class="label">工资</div>{% if emp.pay_type == 'hourly' %}<div class="big">{{ emp.pay_rate|money }}</div><p class="sub">每小时 · {{ FREQ_NAMES.get(emp.pay_frequency) }}发</p>{% else %}<div class="big">{{ (emp.pay_rate * PERIODS.get(emp.pay_frequency, 26))|money }}</div><p class="sub">年薪 · {{ FREQ_NAMES.get(emp.pay_frequency) }}发 {{ emp.pay_rate|money }}</p>{% endif %}</div>
+<div class="card"><div class="label">工作州 / 居住州</div><div class="big">{{ emp.work_state }} / {{ emp.resident_state }}</div><p class="sub">{{ STATE_NAMES.get(emp.work_state) }}</p></div>
+<div class="card"><div class="label">当前 W-4</div><div class="big" style="font-size:20px">{{ FILING_NAMES.get(w4.data.filing_status, '') if w4 else '—' }}</div><p class="sub">{% if w4 %}{{ w4.effective_from }} 起生效{% if w4.data.step2_checkbox in ('True','true') %} · 勾了 2(c){% endif %}{% if w4.data.exempt in ('True','true') %} · 免预扣{% endif %}{% endif %}</p></div>
+</div>
+
+<section class="card">
+<h2>工资单</h2>
+<div class="tbl"><table>
+<thead><tr><th>发薪日</th><th class="n">应发</th><th class="n">实发</th><th>状态</th><th></th></tr></thead>
+<tbody>
+{% for s in stubs %}
+<tr><td>{{ s.pay_date }}</td><td class="n">{{ s.gross|money }}</td><td class="n">{{ s.net_pay|money }}</td>
+<td>{% if s.pay_run.status == 'approved' %}<span class="pill ok">已确认</span>{% else %}<span class="pill warn">草稿</span>{% endif %}</td>
+<td><a href="/app/stubs/{{ s.id }}">查看工资单</a></td></tr>
+{% else %}<tr><td colspan="5" class="muted">还没有发过薪。</td></tr>{% endfor %}
+</tbody></table></div>
+</section>
+
+<details class="card">
+<summary><b>修改员工信息</b> <span class="muted">（调薪、改州、离职）</span></summary>
+<form method="post" style="margin-top:16px">
+<div class="fields">
+<label class="f">名<input name="first_name" value="{{ emp.first_name }}"></label>
+<label class="f">姓<input name="last_name" value="{{ emp.last_name }}"></label>
+<label class="f">职位<input name="job_title" value="{{ emp.job_title or '' }}"></label>
+<label class="f">员工类型<select name="employment_type">{% for k, v in EMPLOYMENT_NAMES.items() %}<option value="{{ k }}" {{ 'selected' if emp.employment_type == k }}>{{ v }}</option>{% endfor %}</select></label>
+<label class="f">工作州<select name="work_state">{% for s in STATES %}<option value="{{ s }}" {{ 'selected' if emp.work_state == s }}>{{ s }}</option>{% endfor %}</select></label>
+<label class="f">付薪方式<select name="pay_type"><option value="hourly" {{ 'selected' if emp.pay_type == 'hourly' }}>按小时</option><option value="salary" {{ 'selected' if emp.pay_type == 'salary' }}>固定工资</option></select></label>
+<label class="f">工资 <small>{{ '时薪' if emp.pay_type == 'hourly' else '年薪' }}</small><input name="pay_rate" inputmode="decimal" value="{{ emp.pay_rate if emp.pay_type == 'hourly' else emp.pay_rate * PERIODS.get(emp.pay_frequency, 26) }}"></label>
+<label class="f">发薪频率<select name="pay_frequency">{% for k, v in FREQ_NAMES.items() %}<option value="{{ k }}" {{ 'selected' if emp.pay_frequency == k }}>{{ v }}</option>{% endfor %}</select></label>
+<label class="f">离职日期 <small>离职了才填</small><input name="termination_date" type="date" value="{{ emp.termination_date or '' }}"></label>
+</div>
+<div class="actions"><button class="btn primary" type="submit">保存</button></div>
+</form>
+</details>
+
+<details class="card">
+<summary><b>员工交了新的 W-4</b> <span class="muted">（旧的会保留）</span></summary>
+<form method="post" action="/app/employees/{{ emp.id }}/w4" style="margin-top:16px">
+<div class="fields" style="margin-bottom:14px"><label class="f">从哪天起生效<input name="effective_from" type="date" required></label></div>
+{% with w = w4.data if w4 else {} %}{% include "_w4_fields.html" %}{% endwith %}
+<div class="actions"><button class="btn primary" type="submit">保存新 W-4</button></div>
+</form>
+<h3 style="margin-top:20px">W-4 历史</h3>
+<ul>{% for c in emp.certificates|reverse %}<li>{{ c.effective_from }} 起：{{ FILING_NAMES.get(c.data.filing_status, '') }}{% if c.data.extra_withholding not in ('0', '0.00', None) %}，每期多扣 {{ c.data.extra_withholding|money }}{% endif %}</li>{% endfor %}</ul>
+</details>
+{% endblock %}

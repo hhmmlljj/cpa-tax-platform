@@ -33,9 +33,13 @@ class Base(DeclarativeBase):
 
 
 class Firm(Base):
+    """A tenant: a CPA practice with many clients, or a business that signed
+    up on its own (kind="business", exactly one Client)."""
+
     __tablename__ = "firm"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(16), default="cpa_firm")   # cpa_firm | business
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -45,9 +49,21 @@ class User(Base):
     firm_id: Mapped[int] = mapped_column(ForeignKey("firm.id"), index=True)
     email: Mapped[str] = mapped_column(String(320), unique=True)
     name: Mapped[str] = mapped_column(String(200))
-    role: Mapped[str] = mapped_column(String(32))   # cpa_admin | cpa_staff | client_contact
-    client_id: Mapped[int | None] = mapped_column(ForeignKey("client.id"))  # set for client_contact
-    api_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    # cpa_admin | cpa_staff | client_contact | business_owner | accountant
+    role: Mapped[str] = mapped_column(String(32))
+    client_id: Mapped[int | None] = mapped_column(ForeignKey("client.id"))  # set for client-scoped roles
+    password_hash: Mapped[str | None] = mapped_column(String(200))
+
+
+class ApiToken(Base):
+    """A bearer token: one per API key or browser login. Only the hash is stored."""
+
+    __tablename__ = "api_token"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    kind: Mapped[str] = mapped_column(String(16), default="api")   # api | session
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, server_default=func.now())
 
 
 class Client(Base):
@@ -55,9 +71,13 @@ class Client(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     firm_id: Mapped[int] = mapped_column(ForeignKey("firm.id"), index=True)
     legal_name: Mapped[str] = mapped_column(String(200))
-    ein_encrypted: Mapped[str] = mapped_column(String(500))
-    ein_last4: Mapped[str] = mapped_column(String(4))
+    ein_encrypted: Mapped[str | None] = mapped_column(String(500))   # a sole proprietor without employees may have none yet
+    ein_last4: Mapped[str | None] = mapped_column(String(4))
     home_state: Mapped[str] = mapped_column(String(2))
+    # sole_prop | single_member_llc | partnership | s_corp | c_corp
+    entity_type: Mapped[str] = mapped_column(String(24), default="single_member_llc")
+    address: Mapped[dict] = mapped_column(JSON, default=dict)
+    owner_tax: Mapped[dict] = mapped_column(JSON, default=dict)   # owner's filing status, prior-year tax and AGI
     deposit_schedule: Mapped[str] = mapped_column(String(16), default="monthly")  # monthly | semiweekly
     fiscal_year_end_month: Mapped[int] = mapped_column(Integer, default=12)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, server_default=func.now())
@@ -96,6 +116,9 @@ class Employee(Base):
     address: Mapped[dict] = mapped_column(JSON, default=dict)
     work_state: Mapped[str] = mapped_column(String(2))
     resident_state: Mapped[str] = mapped_column(String(2))   # kept separate for multi-state later
+    employment_type: Mapped[str] = mapped_column(String(16), default="full_time")  # full_time | part_time | seasonal | temporary
+    job_title: Mapped[str | None] = mapped_column(String(100))
+    email: Mapped[str | None] = mapped_column(String(320))
     pay_type: Mapped[str] = mapped_column(String(16))        # salary | hourly
     pay_rate: Mapped[Decimal] = mapped_column(Money)          # per period for salary, per hour for hourly
     pay_frequency: Mapped[str] = mapped_column(String(16))
@@ -125,6 +148,44 @@ class WithholdingCertificate(Base):
     data: Mapped[dict] = mapped_column(JSON)
 
     employee: Mapped[Employee] = relationship(back_populates="certificates")
+
+
+class Contractor(Base):
+    """An independent contractor paid by the business (Form 1099-NEC)."""
+
+    __tablename__ = "contractor"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    firm_id: Mapped[int] = mapped_column(ForeignKey("firm.id"), index=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("client.id"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    business_name: Mapped[str | None] = mapped_column(String(200))
+    # individual | sole_prop | llc | partnership | corporation
+    entity_type: Mapped[str] = mapped_column(String(16), default="individual")
+    is_attorney: Mapped[bool] = mapped_column(Boolean, default=False)
+    tin_type: Mapped[str | None] = mapped_column(String(4))          # ssn | ein
+    tin_encrypted: Mapped[str | None] = mapped_column(String(500))
+    tin_last4: Mapped[str | None] = mapped_column(String(4))
+    w9_received_on: Mapped[dt.date | None] = mapped_column(Date)
+    address: Mapped[dict] = mapped_column(JSON, default=dict)
+    email: Mapped[str | None] = mapped_column(String(320))
+
+    payments: Mapped[list[ContractorPayment]] = relationship(back_populates="contractor", order_by="ContractorPayment.paid_on")
+
+
+class ContractorPayment(Base):
+    __tablename__ = "contractor_payment"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    firm_id: Mapped[int] = mapped_column(ForeignKey("firm.id"), index=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("client.id"), index=True)
+    contractor_id: Mapped[int] = mapped_column(ForeignKey("contractor.id"), index=True)
+    paid_on: Mapped[dt.date] = mapped_column(Date, index=True)
+    amount: Mapped[Decimal] = mapped_column(Money)               # gross amount owed for the work
+    backup_withholding: Mapped[Decimal] = mapped_column(Money, default=0)
+    method: Mapped[str] = mapped_column(String(24))              # check | ach | cash | zelle | card | third_party_network
+    memo: Mapped[str | None] = mapped_column(String(200))
+    journal_entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entry.id"))
+
+    contractor: Mapped[Contractor] = relationship(back_populates="payments")
 
 
 class PayRun(Base):

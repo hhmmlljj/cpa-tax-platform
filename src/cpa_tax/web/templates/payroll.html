@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><h1>发薪</h1><p class="sub">填工时，系统算好每人的税和实发，确认后自动记账、加缴税提醒。平台不经手钱，工资请你自己转账或开支票。</p></div></div>
+
+{% if employees %}
+<form method="post" class="card">
+<h2>新的一次发薪</h2>
+<div class="fields" style="margin-bottom:16px">
+<label class="f">工资期开始<input type="date" name="period_start" required value="{{ suggest.period_start }}"></label>
+<label class="f">工资期结束<input type="date" name="period_end" required value="{{ suggest.period_end }}"></label>
+<label class="f">发薪日<input type="date" name="pay_date" required value="{{ suggest.pay_date }}"></label>
+</div>
+<div class="tbl"><table>
+<thead><tr><th>员工</th><th>工资</th><th>正常工时</th><th>加班工时 <small>（1.5 倍）</small></th><th>奖金</th><th>401(k) 税前</th><th>医保（税前 125）</th></tr></thead>
+<tbody>
+{% for e in employees %}
+<tr>
+<td><b>{{ e.first_name }} {{ e.last_name }}</b><br><small class="muted">{{ EMPLOYMENT_NAMES.get(e.employment_type) }} · {{ e.work_state }}</small></td>
+<td>{{ e.pay_rate|money }}<br><small class="muted">{{ '每小时' if e.pay_type == 'hourly' else '每期' }}</small></td>
+<td><label><span class="muted" style="position:absolute;left:-9999px">{{ e.first_name }} 正常工时</span><input name="e{{ e.id }}_hours" inputmode="decimal" value="{{ '80' if e.pay_frequency == 'biweekly' else '40' if e.pay_frequency == 'weekly' else '' }}" style="width:84px"></label></td>
+<td><label><span style="position:absolute;left:-9999px">{{ e.first_name }} 加班工时</span><input name="e{{ e.id }}_ot" inputmode="decimal" placeholder="0" style="width:84px" {{ 'disabled' if e.pay_type == 'salary' }}></label></td>
+<td><label><span style="position:absolute;left:-9999px">{{ e.first_name }} 奖金</span><input name="e{{ e.id }}_bonus" inputmode="decimal" placeholder="0" style="width:96px"></label></td>
+<td><label><span style="position:absolute;left:-9999px">{{ e.first_name }} 401k</span><input name="e{{ e.id }}_k401" inputmode="decimal" placeholder="0" style="width:96px"></label></td>
+<td><label><span style="position:absolute;left:-9999px">{{ e.first_name }} 医保</span><input name="e{{ e.id }}_health" inputmode="decimal" placeholder="0" style="width:96px"></label></td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+<div class="actions"><button class="btn primary" type="submit">算一下，下一步核对</button></div>
+</form>
+{% else %}
+<div class="card warn"><p style="margin:0">还没有员工。<a href="/app/employees/new">先添加员工</a>。</p></div>
+{% endif %}
+
+<section class="card">
+<h2>发薪记录</h2>
+<div class="tbl"><table>
+<thead><tr><th>发薪日</th><th>工资期</th><th>人数</th><th class="n">应发</th><th class="n">实发</th><th>状态</th></tr></thead>
+<tbody>
+{% for r in runs %}
+<tr><td><a href="/app/payroll/{{ r.id }}">{{ r.pay_date }}</a></td><td>{{ r.period_start }} – {{ r.period_end }}</td><td>{{ r.stubs|length }}</td>
+<td class="n">{{ r.stubs|sum(attribute='gross')|money }}</td><td class="n">{{ r.stubs|sum(attribute='net_pay')|money }}</td>
+<td>{% if r.status == 'approved' %}<span class="pill ok">已确认</span>{% else %}<span class="pill warn">草稿</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">还没有发薪记录。</td></tr>{% endfor %}
+</tbody></table></div>
+</section>
+{% endblock %}

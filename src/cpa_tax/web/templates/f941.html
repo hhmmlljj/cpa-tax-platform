@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><p class="sub"><a href="/app/taxes?year={{ f.year }}">税务</a></p><h1>941 · {{ f.year }} 年第 {{ f.quarter }} 季度</h1>
+<p class="sub">每季度报一次联邦工资税：代扣的所得税加上双方的社保医保。下面是按本季已确认发薪算出的各行数字。</p></div>
+<button class="btn noprint" onclick="window.print()">打印</button></div>
+<section class="card tbl"><table><tbody>
+<tr><td>第 1 行 · 本季有工资的员工数</td><td class="n">{{ f.line1_employees }}</td></tr>
+<tr><td>第 2 行 · 工资总额</td><td class="n">{{ f.line2_wages|money }}</td></tr>
+<tr><td>第 3 行 · 代扣联邦所得税</td><td class="n">{{ f.line3_federal_withheld|money }}</td></tr>
+<tr><td>第 5a 行 · 社保工资 {{ f.line5a_ss_wages|money }} × 12.4%</td><td class="n">{{ f.line5a_tax|money }}</td></tr>
+<tr><td>第 5c 行 · 医保工资 {{ f.line5c_medicare_wages|money }} × 2.9%</td><td class="n">{{ f.line5c_tax|money }}</td></tr>
+<tr><td>第 5d 行 · 额外医保工资 {{ f.line5d_addl_medicare_wages|money }} × 0.9%</td><td class="n">{{ f.line5d_tax|money }}</td></tr>
+<tr><td>第 5e 行 · 社保医保合计</td><td class="n">{{ f.line5e_total|money }}</td></tr>
+<tr><td>第 6 行 · 调整前合计</td><td class="n">{{ f.line6_total_before_adjustments|money }}</td></tr>
+<tr><td>第 7 行 · 分位差额调整</td><td class="n">{{ f.line7_fractions_of_cents|money }}</td></tr>
+<tr class="total"><td>第 10 / 12 行 · 本季应缴</td><td class="n">{{ f.line12_total_after_credits|money }}</td></tr>
+</tbody></table></section>
+<section class="card"><h3>第 16 行 · 每月应缴（月存款单位）</h3>
+<div class="grid">{% for k, v in f.line16_monthly_liability.items() %}<div class="card"><div class="label">第 {{ loop.index }} 个月</div><div class="big">{{ v|money }}</div></div>{% endfor %}</div>
+</section>
+{% endblock %}

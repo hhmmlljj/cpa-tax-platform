@@ -40,8 +40,9 @@ def send_due_reminders(session: Session, today: dt.date, notifier: Notifier) -> 
             continue
         client = session.get(Client, d.client_id)
         recipients = [
-            u.email for u in session.scalars(select(User).where(
-                User.firm_id == d.firm_id, User.role.in_(("cpa_admin", "cpa_staff"))))
+            u.email for u in session.scalars(select(User).where(User.firm_id == d.firm_id))
+            if u.role in ("cpa_admin", "cpa_staff")
+            or (u.role in ("business_owner", "accountant") and u.client_id == d.client_id)
         ]
         if not recipients:
             continue

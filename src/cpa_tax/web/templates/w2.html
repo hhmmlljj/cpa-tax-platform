@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><p class="sub"><a href="/app/taxes?year={{ year }}">税务</a></p><h1>{{ year }} 年 W-2 / W-3</h1>
+<p class="sub">每个员工一张，次年 1 月 31 日前发给员工，同时把 W-2 和 W-3 交给社保局（SSA）。这里是预览，按已确认的发薪汇总。</p></div>
+<button class="btn noprint" onclick="window.print()">打印</button></div>
+{% for w in w2s %}
+<div class="form-w2">
+<div class="hd"><span>W-2 工资和税单 · {{ w.employee_name }}</span><span>{{ year }}</span></div>
+<div class="boxes">
+<div class="box"><small>a 员工 SSN</small><b>{{ w.ssn }}</b></div>
+<div class="box"><small>b 雇主 EIN</small><b>{{ '**-***' ~ client.ein_last4 if client.ein_last4 else '未填' }}</b></div>
+<div class="box"><small>c 雇主</small><b>{{ client.legal_name }}</b></div>
+<div class="box"><small>1 工资、小费等</small><b>{{ w.box1_wages|money }}</b></div>
+<div class="box"><small>2 联邦所得税预扣</small><b>{{ w.box2_federal_withheld|money }}</b></div>
+<div class="box"><small>3 社保工资</small><b>{{ w.box3_ss_wages|money }}</b></div>
+<div class="box"><small>4 社保税预扣</small><b>{{ w.box4_ss_withheld|money }}</b></div>
+<div class="box"><small>5 医保工资</small><b>{{ w.box5_medicare_wages|money }}</b></div>
+<div class="box"><small>6 医保税预扣</small><b>{{ w.box6_medicare_withheld|money }}</b></div>
+<div class="box"><small>12</small><b>{% for b in w.box12 %}{{ b.code }} {{ b.amount|money }}{% else %}—{% endfor %}</b></div>
+<div class="box"><small>14 其他</small><b>{% for k, v in w.box14_other.items() %}{{ k|taxname }} {{ v|money }}<br>{% else %}—{% endfor %}</b></div>
+<div class="box"><small>15 州</small><b>{{ w.box15_state }}</b></div>
+<div class="box"><small>16–17 州工资 / 州所得税</small><b>不适用（该州无个人所得税）</b></div>
+</div></div>
+{% else %}<div class="card muted">{{ year }} 年还没有已确认的发薪。</div>{% endfor %}
+{% if w2s %}
+<div class="form-w2">
+<div class="hd"><span>W-3 汇总（交给 SSA）</span><span>{{ year }}</span></div>
+<div class="boxes">
+<div class="box"><small>c W-2 张数</small><b>{{ w3.box_c_total_w2s }}</b></div>
+<div class="box"><small>1 工资</small><b>{{ w3.box1_wages|money }}</b></div>
+<div class="box"><small>2 联邦所得税</small><b>{{ w3.box2_federal_withheld|money }}</b></div>
+<div class="box"><small>3 社保工资</small><b>{{ w3.box3_ss_wages|money }}</b></div>
+<div class="box"><small>4 社保税</small><b>{{ w3.box4_ss_withheld|money }}</b></div>
+<div class="box"><small>5 医保工资</small><b>{{ w3.box5_medicare_wages|money }}</b></div>
+<div class="box"><small>6 医保税</small><b>{{ w3.box6_medicare_withheld|money }}</b></div>
+<div class="box"><small>12a 递延工资</small><b>{{ w3.box12a_deferred_comp|money }}</b></div>
+</div></div>
+{% endif %}
+{% endblock %}

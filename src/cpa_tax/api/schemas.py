@@ -45,8 +45,9 @@ class StateAccountOut(StateAccountIn, ORM):
 
 class ClientCreate(BaseModel):
     legal_name: str
-    ein: str
+    ein: str | None = None
     home_state: str
+    entity_type: str = "single_member_llc"
     deposit_schedule: str = "monthly"
     state_accounts: list[StateAccountIn] = []
 
@@ -54,8 +55,9 @@ class ClientCreate(BaseModel):
 class ClientOut(ORM):
     id: int
     legal_name: str
-    ein_last4: str
+    ein_last4: str | None
     home_state: str
+    entity_type: str
     deposit_schedule: str
     state_accounts: list[StateAccountOut] = []
 
@@ -89,6 +91,9 @@ class EmployeeCreate(BaseModel):
     hire_date: dt.date
     address: dict = {}
     exemptions: list[str] = []
+    employment_type: str = "full_time"
+    job_title: str | None = None
+    email: str | None = None
     w4: W4In = W4In()
 
 
@@ -104,7 +109,99 @@ class EmployeeOut(ORM):
     pay_rate: Decimal
     pay_frequency: str
     hire_date: dt.date
+    termination_date: dt.date | None
+    employment_type: str
+    job_title: str | None
     exemptions: list[str]
+
+
+class EmployeeUpdate(BaseModel):
+    first_name: str | None = None
+    last_name: str | None = None
+    job_title: str | None = None
+    email: str | None = None
+    address: dict | None = None
+    employment_type: str | None = None
+    pay_type: str | None = None
+    pay_rate: Decimal | None = None
+    pay_frequency: str | None = None
+    work_state: str | None = None
+    resident_state: str | None = None
+    termination_date: dt.date | None = None
+    exemptions: list[str] | None = None
+
+
+class BusinessSignup(BaseModel):
+    business_name: str
+    owner_name: str
+    email: str
+    password: str
+    state: str
+    entity_type: str = "single_member_llc"
+    ein: str | None = None
+    deposit_schedule: str = "monthly"
+
+
+class Login(BaseModel):
+    email: str
+    password: str
+
+
+class ContractorCreate(BaseModel):
+    name: str
+    entity_type: str = "individual"
+    business_name: str | None = None
+    tin: str | None = None
+    tin_type: str | None = None
+    w9_received_on: dt.date | None = None
+    is_attorney: bool = False
+    address: dict = {}
+    email: str | None = None
+
+
+class ContractorOut(ORM):
+    id: int
+    client_id: int
+    name: str
+    business_name: str | None
+    entity_type: str
+    is_attorney: bool
+    tin_type: str | None
+    tin_last4: str | None
+    w9_received_on: dt.date | None
+
+
+class W9In(BaseModel):
+    tin: str
+    tin_type: str | None = None
+    received_on: dt.date
+
+
+class ContractorPaymentIn(BaseModel):
+    paid_on: dt.date
+    amount: Decimal
+    method: str
+    memo: str | None = None
+
+
+class ContractorPaymentOut(ORM):
+    id: int
+    contractor_id: int
+    paid_on: dt.date
+    amount: Decimal
+    backup_withholding: Decimal
+    method: str
+    memo: str | None
+    journal_entry_id: int | None
+
+
+class OwnerTaxProfile(BaseModel):
+    filing_status: str | None = None
+    prior_year_tax: Decimal | None = None
+    prior_year_agi: Decimal | None = None
+    other_w2_wages: Decimal | None = None
+    ownership_pct: Decimal | None = None
+    payments: dict[str, list[Decimal]] | None = None
 
 
 class DeductionIn(BaseModel):

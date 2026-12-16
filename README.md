@@ -1,8 +1,12 @@
 # cpa-tax-platform
 
-面向小企业 CPA 的多客户薪资、记账与报税平台。MVP 只做一条闭环：
+给小企业（承包商、蓝领小公司、自雇小公司）自己用的薪资、记账与报税平台，CPA 事务所也可以用它管多家客户。主线：
 
-**CPA 录入客户和员工 → 按发薪日算工资和税 → 自动记账 → 生成 W-2/W-3/941 → 全程提醒截止日。**
+**公司自己注册 → 录入员工（类型、入职日、W-4 报税身份、工作州）→ 发薪算税 → 工资单 → 自动记账 → W-2/W-3、941、州季报、1099-NEC → 截止日提醒（用大白话解释每一项）。**
+
+两种用法：
+- **网页**：`/app`，中文界面，公司老板或会计直接用（注册、员工、发薪、承包商、税务、账本、设置）。
+- **API**：`/docs`，CPA 事务所或其他系统对接。
 
 首批支持 9 个没有州所得税的州：AK、FL、NH、NV、SD、TN、TX、WA、WY。加州是第二阶段，数据模型已经留好位置（见下文）。
 
@@ -17,7 +21,7 @@ uv run pytest                # 跑全部测试（默认用 SQLite，不需要数
 docker compose up -d db      # 本地 PostgreSQL
 cp .env.example .env && export $(grep -v '^#' .env | xargs)
 uv run uvicorn cpa_tax.api.app:app --reload --port 8000
-# 打开 http://localhost:8000/docs 查看全部接口
+# 打开 http://localhost:8000/app 注册一家公司开始用；http://localhost:8000/docs 是全部接口
 
 uv run python scripts/demo_walkthrough.py   # 另开终端：建事务所、两家客户、三名员工，跑完 Q1 发薪并打印报表
 ```
@@ -38,11 +42,27 @@ src/cpa_tax/
   deadlines/            截止日日历（周末和联邦假日顺延）+ 提前 7 天 / 1 天提醒
   db/models.py          数据表（SQLAlchemy）
   services.py           业务层：所有读写都按事务所 / 客户做租户隔离，并写审计日志
+  contractors.py        承包商：W-9、付款记账、24% 备用预扣、1099-NEC（2026 年起门槛 $2,000）、945
+  owner_tax.py          老板自己的税：自雇税（Schedule SE）、1040-ES 季度预交（安全港）
+  deadlines/help.py     每种截止日的中文大白话解释
   api/                  FastAPI 接口
+  web/                  网页（Jinja2 服务端渲染，无前端构建）：routes.py + templates/ + static/
 tests/
   tax_cases/*.yaml      计算用例：输入 → 期望金额，附手算过程。CPA 可以直接加用例，不用写代码
   test_api_e2e.py       端到端：一整年 26 次发薪、社保封顶、W-2 与 941 对账、租户隔离
+  test_small_business.py 公司自助注册、邀请会计、承包商与 1099、待办
+  test_owner_tax.py     自雇税和预交税
+  test_web.py           网页走一遍：注册 → 员工 → 发薪 → 工资单 → W-2/941 → 1099 → 账本 → 设置，及租户隔离
 ```
+
+## 角色
+
+| 角色 | 谁 | 能做什么 |
+|---|---|---|
+| business_owner | 自己注册的公司老板 | 管自己公司的一切，邀请会计 |
+| accountant | 老板邀请的会计 / 记账员 | 录入、发薪、记账，只看这一家 |
+| client_contact | 只读 | 只看 |
+| cpa_admin / cpa_staff | CPA 事务所 | 管事务所下的多家客户 |
 
 ## 设计要点
 
@@ -78,4 +98,4 @@ tests/
 
 ## MVP 暂不做
 
-直连 IRS / 州电子申报（先导出数据由 CPA 提交）、ACH 打款和代缴税款、地方税、多州拆分、1099、PDF 表单渲染、SSO 登录（目前用每个用户一个 API token）、数据库迁移（目前 `create_all`，接真实客户前换成 Alembic）。
+直连 IRS / 州电子申报（先导出数据由 CPA 提交）、ACH 打款和代缴税款、地方税、多州拆分、1099 电子申报（IRIS）、PDF 表单渲染、SSO 登录、邮件发送（邀请和提醒目前在页面上显示）、数据库迁移（目前 `create_all`，接真实客户前换成 Alembic）。

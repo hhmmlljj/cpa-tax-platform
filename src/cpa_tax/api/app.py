@@ -3,15 +3,17 @@ SSO/OIDC before production. All tenancy checks live in the service layer."""
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from decimal import Decimal
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
+from cpa_tax import contractors as con
 from cpa_tax import services as svc
 from cpa_tax.api import schemas as s
 from cpa_tax.db import session as dbs
@@ -20,6 +22,7 @@ from cpa_tax.deadlines.reminders import OutboxNotifier, send_due_reminders
 from cpa_tax.forms import service as forms
 from cpa_tax.ledger import service as ledger
 from cpa_tax.tax_rules.loader import default_rulebook
+from cpa_tax.web import routes as web
 
 
 @asynccontextmanager
@@ -97,12 +100,28 @@ def add_user(body: s.UserCreate, user: User = Depends(current_user), session: Se
     return s.TokenOut(user_id=new.id, firm_id=new.firm_id, api_token=token)
 
 
+@app.post("/signup/business", status_code=201)
+def signup_business(body: s.BusinessSignup, session: Session = Depends(db)):
+    """A small business signs itself up: no CPA firm needed."""
+    firm, client, user, token = svc.signup_business(session, **body.model_dump())
+    return {"firm_id": firm.id, "client_id": client.id, "user_id": user.id, "api_token": token}
+
+
+@app.post("/login")
+def login(body: s.Login, session: Session = Depends(db)):
+    user = svc.authenticate(session, body.email, body.password)
+    if user is None:
+        raise HTTPException(401, "wrong email or password")
+    token = svc.issue_token(session, user)
+    return {"user_id": user.id, "client_id": user.client_id, "api_token": token}
+
+
 # ---------- clients ----------
 
 @app.post("/clients", response_model=s.ClientOut, status_code=201)
 def create_client(body: s.ClientCreate, user: User = Depends(current_user), session: Session = Depends(db)):
     c = svc.create_client(session, user, body.legal_name, body.ein, body.home_state, body.deposit_schedule,
-                          [sa.model_dump() for sa in body.state_accounts])
+                          [sa.model_dump() for sa in body.state_accounts], body.entity_type)
     session.refresh(c)
     return c
 
@@ -130,6 +149,16 @@ def create_employee(client_id: int, body: s.EmployeeCreate, user: User = Depends
 @app.get("/clients/{client_id}/employees", response_model=list[s.EmployeeOut])
 def list_employees(client_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
     return svc.list_employees(session, user, client_id)
+
+
+@app.get("/employees/{employee_id}", response_model=s.EmployeeOut)
+def get_employee(employee_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
+    return svc.get_employee(session, user, employee_id)
+
+
+@app.patch("/employees/{employee_id}", response_model=s.EmployeeOut)
+def update_employee(employee_id: int, body: s.EmployeeUpdate, user: User = Depends(current_user), session: Session = Depends(db)):
+    return svc.update_employee(session, user, employee_id, **body.model_dump(exclude_unset=True))
 
 
 @app.post("/employees/{employee_id}/w4", status_code=201)
@@ -162,7 +191,7 @@ def approve(run_id: int, user: User = Depends(current_user), session: Session = 
 
 @app.post("/clients/{client_id}/journal-entries", status_code=201)
 def journal(client_id: int, body: s.JournalEntryIn, user: User = Depends(current_user), session: Session = Depends(db)):
-    svc.require_role(user, "cpa_admin", "cpa_staff")
+    svc.require_role(user, *svc.WRITE_ROLES)
     client = svc.get_client(session, user, client_id)
     e = ledger.post_entry(session, client, body.entry_date, body.memo,
                           [(ln.account, ln.debit, ln.credit, ln.memo) for ln in body.lines])
@@ -172,7 +201,7 @@ def journal(client_id: int, body: s.JournalEntryIn, user: User = Depends(current
 @app.post("/clients/{client_id}/bank-import", status_code=201)
 def bank_import(client_id: int, csv_text: str = Body(..., media_type="text/csv"),
                 user: User = Depends(current_user), session: Session = Depends(db)):
-    svc.require_role(user, "cpa_admin", "cpa_staff")
+    svc.require_role(user, *svc.WRITE_ROLES)
     client = svc.get_client(session, user, client_id)
     return {"imported": len(ledger.import_bank_csv(session, client, csv_text))}
 
@@ -229,11 +258,77 @@ def nv_mbt(client_id: int, year: int, quarter: int, health_benefits: Decimal = D
     return money(forms.nv_modified_business_tax(session, svc.get_client(session, user, client_id), year, quarter, health_benefits))
 
 
+# ---------- contractors and 1099-NEC ----------
+
+@app.post("/clients/{client_id}/contractors", response_model=s.ContractorOut, status_code=201)
+def create_contractor(client_id: int, body: s.ContractorCreate, user: User = Depends(current_user), session: Session = Depends(db)):
+    return con.create_contractor(session, user, client_id, **body.model_dump())
+
+
+@app.get("/clients/{client_id}/contractors", response_model=list[s.ContractorOut])
+def list_contractors(client_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
+    return con.list_contractors(session, user, client_id)
+
+
+@app.post("/contractors/{contractor_id}/w9", response_model=s.ContractorOut)
+def w9(contractor_id: int, body: s.W9In, user: User = Depends(current_user), session: Session = Depends(db)):
+    return con.record_w9(session, user, contractor_id, **body.model_dump())
+
+
+@app.post("/contractors/{contractor_id}/payments", response_model=s.ContractorPaymentOut, status_code=201)
+def pay_contractor(contractor_id: int, body: s.ContractorPaymentIn, user: User = Depends(current_user), session: Session = Depends(db)):
+    return con.record_payment(session, user, contractor_id, **body.model_dump())
+
+
+@app.get("/clients/{client_id}/contractors/summary/{year}")
+def contractor_summary(client_id: int, year: int, user: User = Depends(current_user), session: Session = Depends(db)):
+    return money(con.contractor_summary(session, user, client_id, year))
+
+
+@app.get("/clients/{client_id}/forms/1099-nec/{year}")
+def f1099(client_id: int, year: int, user: User = Depends(current_user), session: Session = Depends(db)):
+    return money(con.forms_1099_nec(session, user, client_id, year))
+
+
+# ---------- owner's own taxes ----------
+
+@app.put("/clients/{client_id}/owner-tax")
+def put_owner_tax(client_id: int, body: s.OwnerTaxProfile, user: User = Depends(current_user), session: Session = Depends(db)):
+    c = svc.update_owner_tax_profile(session, user, client_id, **body.model_dump(exclude_none=True))
+    return money(c.owner_tax)
+
+
+@app.get("/clients/{client_id}/owner-tax/{year}")
+def owner_tax(client_id: int, year: int, as_of: dt.date | None = None, user: User = Depends(current_user), session: Session = Depends(db)):
+    r = svc.owner_tax_overview(session, user, client_id, year, as_of)
+    for k in ("self_employment_tax", "estimated_tax_plan"):
+        if r[k] is not None:
+            r[k] = dataclasses.asdict(r[k])
+    r["as_of"] = r["as_of"].isoformat()
+    return money(_dates(r))
+
+
+def _dates(v):
+    if isinstance(v, dt.date):
+        return v.isoformat()
+    if isinstance(v, dict):
+        return {k: _dates(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_dates(x) for x in v]
+    return v
+
+
+@app.get("/clients/{client_id}/todo")
+def todo(client_id: int, today: dt.date | None = None, user: User = Depends(current_user), session: Session = Depends(db)):
+    """Plain-language to-do list: upcoming deadlines and missing information."""
+    return money(_dates(svc.todo(session, user, client_id, today or dt.date.today())))
+
+
 # ---------- deadlines ----------
 
 @app.post("/clients/{client_id}/deadlines/generate/{year}", response_model=list[s.DeadlineOut])
 def gen_deadlines(client_id: int, year: int, user: User = Depends(current_user), session: Session = Depends(db)):
-    svc.require_role(user, "cpa_admin", "cpa_staff")
+    svc.require_role(user, *svc.WRITE_ROLES)
     return svc.generate_deadlines(session, user, client_id, year)
 
 
@@ -246,7 +341,7 @@ def deadlines(start: dt.date, end: dt.date, client_id: int | None = None,
 @app.post("/admin/run-reminders")
 def run_reminders(today: dt.date | None = None, user: User = Depends(current_user), session: Session = Depends(db)):
     """Normally a daily cron job; exposed for the MVP so it can be triggered and inspected."""
-    svc.require_role(user, "cpa_admin")
+    svc.require_role(user, *svc.ADMIN_ROLES)
     sent = send_due_reminders(session, today or dt.date.today(), outbox)
     return {"sent": sent, "outbox": outbox.sent[-sent:] if sent else []}
 
@@ -271,6 +366,4 @@ def tax_rules(on: dt.date, jurisdiction: str | None = None, _: User = Depends(cu
     return money(out)
 
 
-@app.get("/", response_class=PlainTextResponse)
-def root():
-    return "CPA Tax Platform API. See /docs."
+web.install(app)

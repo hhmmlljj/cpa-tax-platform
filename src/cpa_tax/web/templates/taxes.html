@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><h1>税务和截止日</h1><p class="sub">{{ year }} 年你公司要交的表和钱。每一项都写了是什么、要做什么。</p></div>
+<div class="actions"><a class="btn" href="?year={{ year - 1 }}">{{ year - 1 }}</a><a class="btn" href="?year={{ year + 1 }}">{{ year + 1 }}</a></div></div>
+
+<section class="card">
+<h2>表格</h2>
+<div class="actions">
+<a class="btn" href="/app/forms/w2/{{ year }}">W-2 / W-3</a>
+{% for q in [1,2,3,4] %}<a class="btn" href="/app/forms/941/{{ year }}/{{ q }}">941 第{{ q }}季</a>{% endfor %}
+<a class="btn" href="/app/forms/1099-nec/{{ year }}">1099-NEC</a>
+{% for q in [1,2,3,4] %}<a class="btn" href="/app/forms/state/{{ year }}/{{ q }}">州工资报表 Q{{ q }}</a>{% endfor %}
+</div>
+</section>
+
+{% macro rows(list) %}
+<table><thead><tr><th>截止</th><th>要做什么</th><th>状态</th><th></th></tr></thead><tbody>
+{% for it in list %}
+<tr><td class="date">{{ it.d.due_date }}</td>
+<td><b>{{ it.title }}</b><br><small class="muted">{{ it.plain }}</small></td>
+<td>{% if it.d.status == 'done' %}<span class="pill ok">已完成</span>{% elif it.past %}<span class="pill warn">已过期</span>{% else %}<span class="pill">待办</span>{% endif %}</td>
+<td>{% if it.d.status == 'open' %}<form method="post" action="/app/deadlines/{{ it.d.id }}/done"><button class="btn small" type="submit">标记完成</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">没有。</td></tr>{% endfor %}
+</tbody></table>
+{% endmacro %}
+{% set ahead = items|rejectattr('past')|list %}
+{% set behind = items|selectattr('past')|list %}
+<section class="card tbl">
+<h2>接下来的截止日</h2>
+{{ rows(ahead) }}
+{% if behind %}
+<details style="margin-top:14px"><summary><b>已经过去的 {{ behind|length }} 项</b>{% set open_past = behind|selectattr('d.status', 'equalto', 'open')|list %}{% if open_past %} <span class="pill warn">{{ open_past|length }} 项没标完成</span>{% endif %}
+<small class="muted">　在用这个系统之前已经办好的，点“标记完成”就行；没办的要尽快补报。</small></summary>
+{{ rows(behind) }}
+</details>
+{% endif %}
+</section>
+
+<section class="card" id="owner">
+<h2>老板自己的税</h2>
+{% set p = owner.profile %}
+<div class="grid">
+<div class="card"><div class="label">到 {{ owner.as_of }} 为止的利润{% if p.ownership_pct and p.ownership_pct != '100' %}（你的 {{ p.ownership_pct }}%）{% endif %}</div><div class="big">{{ owner.profit_to_date|money }}</div></div>
+<div class="card"><div class="label">按目前速度估算全年</div><div class="big">{{ owner.projected_profit|money }}</div></div>
+{% if owner.self_employment_tax %}<div class="card dark"><div class="label">自雇税（社保 + 医保）估算</div><div class="big">{{ owner.self_employment_tax.total|money }}</div></div>{% endif %}
+</div>
+{% if owner.se_tax_applies and owner.self_employment_tax %}
+{% set se = owner.self_employment_tax %}
+<p>你的公司类型是 <b>{{ ENTITY_NAMES.get(owner.entity_type) }}</b>，利润直接算到你个人头上，所以除了所得税，还要自己交 <b>自雇税</b>（相当于员工和老板两份社保医保，15.3%）。</p>
+<ul>
+<li>计税的自雇收入：利润 × 92.35% = {{ se.net_earnings|money }}</li>
+<li>社保部分 12.4%（到年度上限为止）：{{ se.ss_tax|money }}</li>
+<li>医保部分 2.9%：{{ se.medicare_tax|money }}{% if se.addl_medicare_estimate %}，另加 0.9% 额外医保约 {{ se.addl_medicare_estimate|money }}{% endif %}</li>
+<li>其中一半（{{ se.deductible_half|money }}）可以从个人所得里扣掉。</li>
+</ul>
+<p class="muted"><small>依据：{{ se.rule_ref }}（Schedule SE）</small></p>
+{% elif not owner.se_tax_applies %}
+<p>你的公司类型是 <b>{{ ENTITY_NAMES.get(owner.entity_type) }}</b>。{% if owner.entity_type == 's_corp' %}S 公司的老板应该给自己发合理工资（走上面的发薪），剩下的利润按股东分配，不交自雇税。{% else %}C 公司自己交公司所得税，老板从公司拿的工资走发薪。{% endif %}</p>
+{% endif %}
+
+{% if owner.estimated_tax_plan %}
+{% set plan = owner.estimated_tax_plan %}
+<h3>每季度预交（1040-ES）</h3>
+<p>今年至少要预交 <b>{{ plan.required_annual|money }}</b>（{{ '去年税额的 110%' if '110%' in plan.basis else '去年税额的 100%' if '100%' in plan.basis else '今年估算税额的 90%' }}{{ '；不到 $1,000 可以不预交' if 'no estimated' in plan.basis }}），按时交够就不会被罚。</p>
+<div class="tbl"><table><thead><tr><th>第几期</th><th>截止</th><th class="n">应交</th><th class="n">已交</th></tr></thead><tbody>
+{% for i in plan.installments %}<tr><td>第 {{ i.number }} 期</td><td>{{ i.due }}</td><td class="n">{{ i.amount|money }}</td><td class="n">{{ i.paid|money }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+
+<form method="post" action="/app/taxes/owner" style="margin-top:16px">
+<input type="hidden" name="year" value="{{ year }}">
+<h3>你的个人报税信息 <small class="muted">只用来算预交税</small></h3>
+<div class="fields">
+<label class="f">个人报税身份<select name="filing_status">{% for k, v in FILING_NAMES.items() %}<option value="{{ k }}" {{ 'selected' if p.filing_status == k }}>{{ v }}</option>{% endfor %}</select></label>
+<label class="f">去年 1040 上的总税额 <small>第 24 行</small><input name="prior_year_tax" inputmode="decimal" value="{{ p.prior_year_tax or '' }}"></label>
+<label class="f">去年的 AGI <small>第 11 行</small><input name="prior_year_agi" inputmode="decimal" value="{{ p.prior_year_agi or '' }}"></label>
+<label class="f">你在别处的工资 <small>有 W-2 的话</small><input name="other_w2_wages" inputmode="decimal" value="{{ p.other_w2_wages or '' }}"></label>
+<label class="f">你占公司的比例 %<input name="ownership_pct" inputmode="decimal" value="{{ p.ownership_pct or '100' }}"></label>
+</div>
+{% set paid = (p.payments or {}).get(year|string, []) %}
+<div class="fields">
+{% for i in range(4) %}<label class="f">第 {{ i + 1 }} 期已交<input name="paid{{ i + 1 }}" inputmode="decimal" value="{{ paid[i] if paid|length > i else '' }}"></label>{% endfor %}
+</div>
+<div class="actions"><button class="btn primary" type="submit">保存</button></div>
+</form>
+</section>
+{% endblock %}

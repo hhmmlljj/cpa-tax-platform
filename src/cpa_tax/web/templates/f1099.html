@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><p class="sub"><a href="/app/contractors">承包商</a></p><h1>{{ data.year }} 年 1099-NEC</h1>
+<p class="sub">次年 1 月 31 日前发给承包商并交给 IRS。只列出需要开的人（满 $2,000，或扣过 24%）。</p></div>
+<button class="btn noprint" onclick="window.print()">打印</button></div>
+{% for fm in data.forms %}
+<div class="form-w2">
+<div class="hd"><span>1099-NEC · {{ fm.recipient_name }}</span><span>{{ data.year }}</span></div>
+<div class="boxes">
+<div class="box"><small>付款人</small><b>{{ data.payer }}</b></div>
+<div class="box"><small>付款人 TIN</small><b>{{ data.payer_tin or '未填 EIN' }}</b></div>
+<div class="box"><small>收款人 TIN</small><b>{% if fm.missing_tin %}<span style="color:#7A3E06">缺 W-9</span>{% else %}{{ fm.recipient_tin }}{% endif %}</b></div>
+<div class="box"><small>1 非雇员报酬</small><b>{{ fm.box1_nonemployee_compensation|money }}</b></div>
+<div class="box"><small>4 联邦所得税预扣</small><b>{{ fm.box4_federal_withheld|money }}</b></div>
+</div></div>
+{% else %}<div class="card muted">{{ data.year }} 年没有需要开 1099-NEC 的承包商。</div>{% endfor %}
+{% if data.form_945_backup_withholding and data.form_945_backup_withholding > 0 %}
+<div class="card"><b>945 表：</b>今年扣下的 24% 备用预扣合计 {{ data.form_945_backup_withholding|money }}，次年 1 月 31 日前用 945 报给 IRS。</div>
+{% endif %}
+{% endblock %}
