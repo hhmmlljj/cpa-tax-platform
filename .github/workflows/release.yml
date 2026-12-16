@@ -52,7 +52,13 @@ jobs:
           case "$RUNNER_OS" in
             macOS)
               mkdir -p dmg && cp -R "dist/CPA Tax Platform.app" dmg/ && ln -s /Applications dmg/Applications
-              hdiutil create -volname "CPA Tax Platform" -srcfolder dmg -ov -format UDZO "out/${{ matrix.asset }}"
+              # hdiutil sometimes reports "Resource busy" on hosted runners while Spotlight/XProtect
+              # still hold the fresh files; retrying after a pause is the documented workaround.
+              for i in 1 2 3 4 5; do
+                hdiutil create -volname "CPA Tax Platform" -srcfolder dmg -ov -format UDZO "out/${{ matrix.asset }}" && break
+                [ "$i" = 5 ] && exit 1
+                sleep $((i * 10))
+              done
               ;;
             Windows)
               (cd dist && 7z a -tzip "../out/${{ matrix.asset }}" "CPA Tax Platform" >/dev/null)
