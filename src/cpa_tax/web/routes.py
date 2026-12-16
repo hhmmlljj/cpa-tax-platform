@@ -20,10 +20,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cpa_tax import contractors as con
+from cpa_tax import filings
 from cpa_tax import services as svc
 from cpa_tax.db import session as dbs
-from cpa_tax.db.models import Client, PayRun, PayStub, User
-from cpa_tax.deadlines.help import explain
+from cpa_tax.db.models import Client, Deadline, PayRun, PayStub, User
 from cpa_tax.forms import service as forms
 from cpa_tax.ledger import service as ledger
 from cpa_tax.payroll.engine import SUPPORTED_STATES
@@ -348,8 +348,12 @@ async def payroll_create(request: Request, user: User = Depends(web_user), sessi
             deductions.append({"code": "401k", "amount": dec(f.get(pre + "k401")), "kind": "pretax_401k"})
         if dec(f.get(pre + "health")):
             deductions.append({"code": "health", "amount": dec(f.get(pre + "health")), "kind": "section125"})
-        items.append({"employee_id": emp.id, "hours": dec(f.get(pre + "hours")), "overtime_hours": dec(f.get(pre + "ot")),
-                      "bonus": dec(f.get(pre + "bonus")), "deductions": deductions})
+        hours, ot, bonus = dec(f.get(pre + "hours")), dec(f.get(pre + "ot")), dec(f.get(pre + "bonus"))
+        if emp.pay_type == "hourly" and not (hours or ot or bonus):
+            continue   # no work this period: no stub, so they don't count on 941 line 1
+        items.append({"employee_id": emp.id, "hours": hours, "overtime_hours": ot, "bonus": bonus, "deductions": deductions})
+    if not items:
+        return go("/app/payroll", "没算成：这一期没有人有工时或工资。")
     try:
         run = svc.create_pay_run(session, user, client.id, date(f.get("period_start")), date(f.get("period_end")),
                                  date(f.get("pay_date")), items)
@@ -487,10 +491,58 @@ def taxes(request: Request, user: User = Depends(web_user), session: Session = D
     svc.generate_deadlines(session, user, client.id, year)
     items = []
     for d in svc.list_deadlines(session, user, dt.date(year, 1, 1), dt.date(year + 1, 4, 30), client.id):
-        title, plain = explain(d.kind, d.period_label, d.jurisdiction)
-        items.append({"d": d, "title": title, "plain": plain, "past": d.due_date < t})
+        p = filings.build(session, user, client, d, t)
+        items.append({"d": d, "title": p.title, "plain": p.plain, "past": d.due_date < t, "amount": p.amount_due})
     owner = svc.owner_tax_overview(session, user, client.id, year, t)
     return render(request, "taxes.html", user, client, year=year, items=items, owner=owner, today=t)
+
+
+def _deadline(session: Session, user: User, deadline_id: int):
+    d = session.get(Deadline, deadline_id)
+    if d is None or d.firm_id != user.firm_id:
+        raise svc.NotFound("截止日不存在")
+    return d, svc.get_client(session, user, d.client_id)
+
+
+@router.get("/deadlines/{deadline_id}")
+def deadline_detail(deadline_id: int, request: Request, user: User = Depends(web_user), session: Session = Depends(db)):
+    d, client = _deadline(session, user, deadline_id)
+    p = filings.build(session, user, client, d, today(request))
+    return render(request, "filing.html", user, client, p=p, d=d, METHODS=filings.METHODS, past=d.due_date < today(request))
+
+
+@router.get("/deadlines/{deadline_id}/download")
+def deadline_download(deadline_id: int, request: Request, fmt: str = "csv", user: User = Depends(web_user),
+                      session: Session = Depends(db)):
+    d, client = _deadline(session, user, deadline_id)
+    p = filings.build(session, user, client, d, today(request))
+    if fmt == "pdf":
+        body, media = filings.to_pdf(client, p), "application/pdf"
+    else:
+        fmt, body, media = "csv", filings.to_csv(client, p), "text/csv; charset=utf-8"
+    svc.audit(session, user, "download", "filing", d.id)
+    return Response(body, media_type=media, headers={"Content-Disposition": f'attachment; filename="{p.slug}.{fmt}"'})
+
+
+@router.get("/taxes/{year}/all.zip")
+def taxes_zip(year: int, request: Request, user: User = Depends(web_user), session: Session = Depends(db)):
+    client = current_client(session, user, request)
+    body = filings.year_zip(session, user, client, year, today(request))
+    svc.audit(session, user, "download", "filings_zip", client.id)
+    return Response(body, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="taxes-{year}.zip"'})
+
+
+@router.get("/taxes/{year}/{kind}")
+def taxes_kind(year: int, kind: str, request: Request, user: User = Depends(web_user), session: Session = Depends(db)):
+    """Shortcut from the forms bar: open this year's deadline of a given kind (940, 1099-NEC...)."""
+    client = current_client(session, user, request)
+    svc.generate_deadlines(session, user, client.id, year)
+    d = session.scalar(select(Deadline).where(Deadline.client_id == client.id, Deadline.kind == kind,
+                                              Deadline.period_label == str(year)))
+    if d is None:
+        return go(f"/app/taxes?year={year}", f"{year} 年没有 {kind} 这一项。")
+    return go(f"/app/deadlines/{d.id}")
 
 
 @router.post("/taxes/owner")

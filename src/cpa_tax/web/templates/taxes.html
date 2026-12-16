@@ -5,22 +5,29 @@
 
 <section class="card">
 <h2>表格</h2>
+<p class="sub">每一项都按你录入的员工和已确认的发薪自动算好，点进去能看到每一行的数字、怎么交、下载 Excel 或 PDF。</p>
 <div class="actions">
 <a class="btn" href="/app/forms/w2/{{ year }}">W-2 / W-3</a>
 {% for q in [1,2,3,4] %}<a class="btn" href="/app/forms/941/{{ year }}/{{ q }}">941 第{{ q }}季</a>{% endfor %}
+<a class="btn" href="/app/taxes/{{ year }}/940">940</a>
 <a class="btn" href="/app/forms/1099-nec/{{ year }}">1099-NEC</a>
 {% for q in [1,2,3,4] %}<a class="btn" href="/app/forms/state/{{ year }}/{{ q }}">州工资报表 Q{{ q }}</a>{% endfor %}
 </div>
+<div class="actions"><a class="btn primary" href="/app/taxes/{{ year }}/all.zip">一键下载 {{ year }} 年全部（ZIP：每项 Excel + PDF）</a></div>
 </section>
 
 {% macro rows(list) %}
-<table><thead><tr><th>截止</th><th>要做什么</th><th>状态</th><th></th></tr></thead><tbody>
+<table><thead><tr><th>截止</th><th>要做什么</th><th class="n">应缴</th><th>状态</th><th></th></tr></thead><tbody>
 {% for it in list %}
 <tr><td class="date">{{ it.d.due_date }}</td>
-<td><b>{{ it.title }}</b><br><small class="muted">{{ it.plain }}</small></td>
+<td><a href="/app/deadlines/{{ it.d.id }}"><b>{{ it.title }}</b></a><br><small class="muted">{{ it.plain }}</small></td>
+<td class="n">{{ it.amount|money if it.amount is not none else '' }}</td>
 <td>{% if it.d.status == 'done' %}<span class="pill ok">已完成</span>{% elif it.past %}<span class="pill warn">已过期</span>{% else %}<span class="pill">待办</span>{% endif %}</td>
-<td>{% if it.d.status == 'open' %}<form method="post" action="/app/deadlines/{{ it.d.id }}/done"><button class="btn small" type="submit">标记完成</button></form>{% endif %}</td></tr>
-{% else %}<tr><td colspan="4" class="muted">没有。</td></tr>{% endfor %}
+<td style="white-space:nowrap"><a class="btn small" href="/app/deadlines/{{ it.d.id }}">查看</a>
+<a class="btn small" href="/app/deadlines/{{ it.d.id }}/download?fmt=csv" title="下载 Excel">CSV</a>
+<a class="btn small" href="/app/deadlines/{{ it.d.id }}/download?fmt=pdf" title="下载 PDF">PDF</a>
+{% if it.d.status == 'open' %}<form method="post" action="/app/deadlines/{{ it.d.id }}/done" style="display:inline"><button class="btn small" type="submit">标记完成</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">没有。</td></tr>{% endfor %}
 </tbody></table>
 {% endmacro %}
 {% set ahead = items|rejectattr('past')|list %}

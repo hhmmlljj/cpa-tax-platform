@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block main %}
+{% macro val(v) %}{% if v is number and v is not integer %}{{ v|money }}{% elif v is none %}—{% else %}{{ v }}{% endif %}{% endmacro %}
+<div class="head"><div><p class="sub"><a href="/app/taxes?year={{ d.due_date.year if d.due_date.month > 4 else d.due_date.year - 1 }}">税务和截止日</a></p>
+<h1>{{ p.title }}</h1>
+<p class="sub">截止 <b>{{ d.due_date }}</b> · {{ p.form_en }} ·
+{% if d.status == 'done' %}<span class="pill ok">已完成</span>{% elif past %}<span class="pill warn">已过期</span>{% else %}<span class="pill">待办</span>{% endif %}</p></div>
+<div class="actions noprint">
+<a class="btn" href="/app/deadlines/{{ d.id }}/download?fmt=csv">下载 Excel (CSV)</a>
+<a class="btn" href="/app/deadlines/{{ d.id }}/download?fmt=pdf">下载 PDF</a>
+</div></div>
+
+<p>{{ p.plain }}</p>
+{% for n in p.notes %}<div class="card" style="background:#FEF6E4;border-color:#F3D9A4;padding:12px 16px">{{ n }}</div>{% endfor %}
+
+{% if p.amount_due is not none %}
+<div class="grid"><div class="card dark"><div class="label">要交的钱</div><div class="big">{{ p.amount_due|money }}</div></div></div>
+{% endif %}
+
+<section class="card tbl"><h2>自动算出的数据</h2>
+<p class="sub">按已确认的发薪、承包商付款和账本自动生成，改了发薪或设置后会自动更新。</p>
+<table><tbody>
+{% for r in p.summary %}<tr{% if r.strong %} class="total"{% endif %}><td>{{ r.zh }}<br><small class="muted">{{ r.en }}</small></td><td class="n">{{ val(r.value) }}</td></tr>{% endfor %}
+</tbody></table></section>
+
+{% for t in p.tables %}
+<section class="card tbl"><h3>{{ t.zh }} <small class="muted">{{ t.en }}</small></h3>
+<table><thead><tr>{% for zh, en in t.columns %}<th{% if loop.index > 1 %} class="n"{% endif %}>{{ zh }}</th>{% endfor %}</tr></thead><tbody>
+{% for row in t.rows %}<tr>{% for v in row %}<td{% if loop.index > 1 %} class="n"{% endif %}>{{ val(v) }}</td>{% endfor %}</tr>
+{% else %}<tr><td colspan="{{ t.columns|length }}" class="muted">没有数据。</td></tr>{% endfor %}
+</tbody></table></section>
+{% endfor %}
+
+{% if p.pay %}
+<section class="card"><h2>怎么交钱</h2>
+{% for k in p.pay %}{% set m = METHODS[k] %}
+<div class="row" style="align-items:flex-start"><span><b>{{ m[0] }}</b>{% if loop.first %} <span class="pill ok">推荐</span>{% endif %}<br><small class="muted">{{ m[1] }}</small></span>
+{% if m[2] %}<a class="btn small" href="{{ m[2] }}" target="_blank" rel="noopener">打开</a>{% endif %}</div>
+{% endfor %}
+</section>
+{% endif %}
+{% if p.file %}
+<section class="card"><h2>怎么报表</h2>
+{% for k in p.file %}{% set m = METHODS[k] %}
+<div class="row" style="align-items:flex-start"><span><b>{{ m[0] }}</b><br><small class="muted">{{ m[1] }}</small></span>
+{% if m[2] %}<a class="btn small" href="{{ m[2] }}" target="_blank" rel="noopener">打开</a>{% endif %}</div>
+{% endfor %}
+</section>
+{% endif %}
+
+{% if d.status == 'open' %}
+<form method="post" action="/app/deadlines/{{ d.id }}/done" class="noprint"><button class="btn go" type="submit">已经交了 / 报了，标记完成</button></form>
+{% endif %}
+{% endblock %}
