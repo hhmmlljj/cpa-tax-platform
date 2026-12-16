@@ -1,0 +1,22 @@
+rules:
+  - jurisdiction: US
+    code: FORM_1099_NEC
+    name: Form 1099-NEC nonemployee compensation reporting
+    payer: employer
+    method: information_return
+    versions:
+      - effective_from: 2026-01-01
+        # OBBBA raised the threshold from $600 to $2,000 for payments made
+        # after December 31, 2025; indexed for inflation after 2026.
+        # Card and payment-app payments are reported by the processor on
+        # Form 1099-K, not by the payer. Payments to corporations are exempt
+        # except legal services.
+        params:
+          threshold: 2000
+          backup_withholding_rate: 0.24
+          excluded_methods: [card, third_party_network]
+        citations:
+          - title: Federal Register 2026-07519, increase in information reporting threshold
+            url: https://www.federalregister.gov/documents/2026/04/17/2026-07519/increase-in-threshold-for-requiring-information-reporting-with-respect-to-certain-payees-extension
+          - title: IRS Instructions for Forms 1099-MISC and 1099-NEC
+            url: https://www.irs.gov/instructions/i1099mec

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head">
+  <div><p class="sub">{{ today.strftime("%A, %B ") ~ today.day }}</p><h1>Hi, {{ user.name.split(' ')[0] }}</h1>
+  <p class="sub">{{ todo.upcoming|length }} thing{{ "s" if todo.upcoming|length != 1 }} due in the next 45 days{% if todo.missing %}, and {{ todo.missing|length }} piece{{ "s" if todo.missing|length != 1 }} of information missing{% endif %}.</p></div>
+  {% if clients|length > 1 %}<form method="get"><label class="f">Client<select name="client" onchange="this.form.submit()">{% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if c.id == client.id }}>{{ c.legal_name }}</option>{% endfor %}</select></label></form>{% endif %}
+</div>
+
+<div class="grid">
+  <div class="card dark">
+    <div class="label">Employees</div>
+    <div class="big">{{ employees|length }}</div>
+    {% if employees %}
+    <p class="sub">{% if runs %}Last payday {{ runs[0].pay_date }}{% if runs[0].status == 'draft' %} (draft, not approved yet){% endif %}{% else %}No payroll yet{% endif %}</p>
+    <div class="actions" style="margin-top:10px"><a class="btn mint" href="/app/payroll">Run payroll</a></div>
+    {% else %}
+    <p class="sub">Add an employee to run payroll.</p>
+    <div class="actions" style="margin-top:10px"><a class="btn mint" href="/app/employees/new">Add employee</a></div>
+    {% endif %}
+  </div>
+  <div class="card"><div class="label">Wages paid this year</div><div class="big">{{ ytd_wages|money }}</div><p class="sub">Approved payroll</p></div>
+  <div class="card"><div class="label">Profit this year (from books)</div><div class="big">{{ pl.net_income|money }}</div><p class="sub">Income {{ pl.income|money }} · Expenses {{ pl.expense|money }}</p></div>
+</div>
+
+<section class="card" aria-labelledby="todo-h">
+  <h2 id="todo-h">Coming up</h2>
+  {% for t in todo.upcoming %}
+  <div class="todo">
+    <div class="date"><small>{{ t.due_date.strftime("%b") }}</small><b>{{ t.due_date.day }}</b></div>
+    <div class="what"><b>{{ t.title }}{% if t.days_left <= 7 %} <span class="pill warn">{{ t.days_left }} day{{ "s" if t.days_left != 1 }} left</span>{% endif %}</b><span>{{ t.plain }}</span></div>
+    <form method="post" action="/app/deadlines/{{ t.id }}/done"><button class="btn small" type="submit">Mark done</button></form>
+  </div>
+  {% else %}
+  <p class="muted">Nothing due soon.</p>
+  {% endfor %}
+</section>
+
+{% if todo.missing %}
+<section class="card warn" aria-labelledby="miss-h">
+  <h2 id="miss-h">Missing information</h2>
+  {% for m in todo.missing %}
+  <div class="todo"><div class="what" style="color:#4A2A07">{{ m.text }}</div>
+  <a class="btn small" href="{{ '/app/contractors' if m.key.startswith('w9') else '/app/taxes#owner' if m.key == 'owner_tax' else '/app/settings' }}">Fix</a></div>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

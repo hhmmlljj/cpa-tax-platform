@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head noprint"><div><p class="sub"><a href="/app/payroll/{{ s.pay_run_id }}">This payroll</a> · <a href="/app/employees/{{ emp.id }}">{{ emp.first_name }}</a></p><h1>Pay stub</h1></div>
+<button class="btn" onclick="window.print()">Print</button></div>
+<div class="card">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px">
+<div><b>{{ client.legal_name }}</b><br><span class="muted">EIN {{ '**-***' ~ client.ein_last4 if client.ein_last4 else 'not set' }}</span></div>
+<div><b>{{ emp.first_name }} {{ emp.last_name }}</b><br><span class="muted">SSN ···{{ emp.ssn_last4 }}</span></div>
+<div>Pay date <b>{{ s.pay_date }}</b><br><span class="muted">Period {{ s.pay_run.period_start }} – {{ s.pay_run.period_end }}</span></div>
+</div>
+</div>
+<div class="grid">
+<section class="card"><h3>Earnings</h3>
+{% for ln in s.lines if ln.kind == 'earning' %}<div class="row"><span>{{ {'regular':'Regular','overtime':'Overtime','bonus':'Bonus'}.get(ln.code, ln.code) }}{% if ln.hours and ln.hours|float > 0 %} · {{ ln.hours }} hrs{% endif %}</span><span>{{ ln.amount|money }}</span></div>{% endfor %}
+<div class="row"><span><b>Gross pay</b></span><span>{{ s.gross|money }}</span></div>
+{% for ln in s.lines if ln.kind == 'deduction' %}<div class="row"><span>{{ ln.code }} ({{ 'pre-tax' if ln.meta.kind != 'posttax' else 'after-tax' }} deduction)</span><span>-{{ ln.amount|money }}</span></div>{% endfor %}
+</section>
+<section class="card"><h3>Taxes withheld</h3>
+{% for ln in s.lines if ln.kind == 'tax' and ln.payer == 'employee' %}<div class="row"><span>{{ ln.code|taxname }}<br><small class="muted">{{ ln.rule_ref }}</small></span><span>-{{ ln.amount|money }}</span></div>{% endfor %}
+<div class="row" style="font-size:17px"><span><b>Net pay</b></span><span>{{ s.net_pay|money }}</span></div>
+</section>
+<section class="card"><h3>Year to date</h3>
+<div class="row"><span>Gross</span><span>{{ ytd_gross|money }}</span></div>
+{% for code, amt in ytd_by.items() %}<div class="row"><span>{{ code|taxname }}</span><span>{{ amt|money }}</span></div>{% endfor %}
+<div class="row"><span>Net</span><span>{{ ytd_net|money }}</span></div>
+</section>
+</div>
+<section class="card noprint"><h3>Employer taxes (not taken from the employee's pay)</h3>
+{% for ln in s.lines if ln.kind == 'tax' and ln.payer == 'employer' %}<div class="row"><span>{{ ln.code|taxname }} <small class="muted">· taxable wages {{ ln.taxable_wages|money }} · {{ ln.rule_ref }}</small></span><span>{{ ln.amount|money }}</span></div>{% endfor %}
+</section>
+{% endblock %}

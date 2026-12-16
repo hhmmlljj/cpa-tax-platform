@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><h1>Payroll</h1><p class="sub">Enter hours and we work out each person's taxes and net pay. Approving updates the books and adds tax deposits to your to-do list. We don't move money: pay your people by transfer or check.</p></div></div>
+
+{% if employees %}
+<form method="post" class="card">
+<h2>New payroll</h2>
+<div class="fields" style="margin-bottom:16px">
+<label class="f">Period start<input type="date" name="period_start" required value="{{ suggest.period_start }}"></label>
+<label class="f">Period end<input type="date" name="period_end" required value="{{ suggest.period_end }}"></label>
+<label class="f">Pay date<input type="date" name="pay_date" required value="{{ suggest.pay_date }}"></label>
+</div>
+<div class="tbl"><table>
+<thead><tr><th>Employee</th><th>Rate</th><th>Regular hours</th><th>Overtime hours <small>(1.5x)</small></th><th>Bonus</th><th>401(k) pre-tax</th><th>Health (pre-tax §125)</th></tr></thead>
+<tbody>
+{% for e in employees %}
+<tr>
+<td><b>{{ e.first_name }} {{ e.last_name }}</b><br><small class="muted">{{ EMPLOYMENT_NAMES.get(e.employment_type) }} · {{ e.work_state }}</small></td>
+<td>{{ e.pay_rate|money }}<br><small class="muted">{{ 'per hour' if e.pay_type == 'hourly' else 'per paycheck' }}</small></td>
+<td><label><span class="muted" style="position:absolute;left:-9999px">{{ e.first_name }} regular hours</span><input name="e{{ e.id }}_hours" inputmode="decimal" value="{{ '80' if e.pay_frequency == 'biweekly' else '40' if e.pay_frequency == 'weekly' else '' }}" style="width:84px"></label></td>
+<td><label><span style="position:absolute;left:-9999px">{{ e.first_name }} overtime hours</span><input name="e{{ e.id }}_ot" inputmode="decimal" placeholder="0" style="width:84px" {{ 'disabled' if e.pay_type == 'salary' }}></label></td>
+<td><label><span style="position:absolute;left:-9999px">{{ e.first_name }} bonus</span><input name="e{{ e.id }}_bonus" inputmode="decimal" placeholder="0" style="width:96px"></label></td>
+<td><label><span style="position:absolute;left:-9999px">{{ e.first_name }} 401k</span><input name="e{{ e.id }}_k401" inputmode="decimal" placeholder="0" style="width:96px"></label></td>
+<td><label><span style="position:absolute;left:-9999px">{{ e.first_name }} health</span><input name="e{{ e.id }}_health" inputmode="decimal" placeholder="0" style="width:96px"></label></td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+<div class="actions"><button class="btn primary" type="submit">Calculate and review</button></div>
+</form>
+{% else %}
+<div class="card warn"><p style="margin:0">No employees yet. <a href="/app/employees/new">Add one first</a>.</p></div>
+{% endif %}
+
+<section class="card">
+<h2>Payroll history</h2>
+<div class="tbl"><table>
+<thead><tr><th>Pay date</th><th>Period</th><th>People</th><th class="n">Gross</th><th class="n">Net</th><th>Status</th></tr></thead>
+<tbody>
+{% for r in runs %}
+<tr><td><a href="/app/payroll/{{ r.id }}">{{ r.pay_date }}</a></td><td>{{ r.period_start }} – {{ r.period_end }}</td><td>{{ r.stubs|length }}</td>
+<td class="n">{{ r.stubs|sum(attribute='gross')|money }}</td><td class="n">{{ r.stubs|sum(attribute='net_pay')|money }}</td>
+<td>{% if r.status == 'approved' %}<span class="pill ok">Approved</span>{% else %}<span class="pill warn">Draft</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No payroll yet.</td></tr>{% endfor %}
+</tbody></table></div>
+</section>
+{% endblock %}

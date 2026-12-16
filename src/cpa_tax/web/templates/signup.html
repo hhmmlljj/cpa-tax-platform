@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Sign up{% endblock %}
+{% block public %}
+<div class="auth">
+<h1>Set up your business</h1>
+<p class="sub">Payroll, payroll taxes, bookkeeping, W-2s and 1099s in one place. Available today in the 9 states with no state income tax.</p>
+{% if error %}<div class="error" role="alert" style="margin-top:16px">{{ error }}</div>{% endif %}
+<form method="post" class="card" style="margin-top:20px">
+<div class="fields">
+<label class="f">Business name<input name="business_name" required value="{{ form.business_name or '' }}"></label>
+<label class="f">Business type<select name="entity_type">{% for k, v in ENTITY_NAMES.items() %}<option value="{{ k }}" {{ 'selected' if form.entity_type == k }}>{{ v }}</option>{% endfor %}</select></label>
+<label class="f">State<select name="state">{% for s in STATES %}<option value="{{ s }}" {{ 'selected' if form.state == s }}>{{ STATE_NAMES[s] }} ({{ s }})</option>{% endfor %}</select></label>
+<label class="f">EIN <small>Required once you have employees; you can add it later</small><input name="ein" placeholder="12-3456789" value="{{ form.ein or '' }}"></label>
+<label class="f">Your name<input name="owner_name" required value="{{ form.owner_name or '' }}"></label>
+<label class="f">Email<input name="email" type="email" required value="{{ form.email or '' }}"></label>
+<label class="f">Password <small>at least 8 characters</small><input name="password" type="password" required minlength="8"></label>
+<label class="f">Federal deposit schedule <small>not sure? choose monthly</small><select name="deposit_schedule"><option value="monthly">Monthly</option><option value="semiweekly">Semiweekly</option></select></label>
+</div>
+<div class="actions"><button class="btn primary" type="submit">Sign up</button><a class="btn" href="/app/login">Already have an account? Sign in</a></div>
+</form>
+</div>
+{% endblock %}

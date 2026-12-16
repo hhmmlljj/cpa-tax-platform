@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><h1>Contractors / 1099</h1><p class="sub">People or businesses paid by the job who handle their own taxes. No tax is withheld from their pay; you file 1099-NECs at year end.</p></div>
+<a class="btn" href="/app/forms/1099-nec/{{ year }}">Preview {{ year }} 1099-NECs</a></div>
+<div class="card" style="background:#EEF5F1;border-color:#CFE2D7"><b>Starting with {{ year if year >= 2026 else 2026 }}, a 1099-NEC is required once you pay one contractor $2,000 or more in a year</b> (it used to be $600). Payments by card or PayPal / Venmo business accounts are reported by the payment company and don't count. Corporations (Inc./Corp.) generally don't get one, except attorneys. If a contractor hasn't given you a W-9, withhold 24% from each payment.</div>
+<section class="card tbl">
+<table>
+<thead><tr><th>Contractor</th><th>Type</th><th>W-9</th><th class="n">Paid this year</th><th class="n">Reportable</th><th>1099-NEC</th></tr></thead>
+<tbody>
+{% for r in rows %}
+<tr><td><a href="/app/contractors/{{ r.contractor_id }}"><b>{{ r.business_name or r.name }}</b></a>{% if r.business_name %}<br><small class="muted">{{ r.name }}</small>{% endif %}</td>
+<td>{{ CON_TYPES.get(r.entity_type, r.entity_type) }}</td>
+<td>{% if r.w9_on_file %}<span class="pill ok">On file ···{{ r.tin_last4 }}</span>{% else %}<span class="pill warn">Missing</span>{% endif %}</td>
+<td class="n">{{ r.paid_total|money }}</td><td class="n">{{ r.reportable|money }}</td>
+<td>{% if r.needs_1099 %}<span class="pill {{ 'warn' if r.missing_w9 else 'ok' }}">Required{{ ', no TIN yet' if r.missing_w9 }}</span>{% else %}<span class="pill">Not required</span>{% endif %}<br><small class="muted">{{ {'paid to a corporation: no 1099-NEC':'Paid to a corporation','backup withholding was taken: a 1099-NEC is required at any amount':'24% was withheld, required at any amount'}.get(r.reason, 'Under $2,000' if not r.needs_1099 else '$2,000 or more') }}</small></td></tr>
+{% else %}<tr><td colspan="6" class="muted">No contractors yet.</td></tr>{% endfor %}
+</tbody></table>
+</section>
+<form method="post" class="card">
+<h2>Add contractor</h2>
+<div class="fields">
+<label class="f">Name<input name="name" required></label>
+<label class="f">Business name <small>if any</small><input name="business_name"></label>
+<label class="f">Type <small>see W-9 line 3</small><select name="entity_type">{% for k, v in CON_TYPES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+<label class="f">Tax ID (SSN or EIN) <small>from the W-9; leave blank if you don't have it yet</small><input name="tin" placeholder="123-45-6789 or 12-3456789"></label>
+<label class="f">W-9 received on<input type="date" name="w9_received_on"></label>
+<label class="f">Email<input type="email" name="email"></label>
+</div>
+<div class="actions"><label class="check"><input type="checkbox" name="is_attorney"> Attorney (law firms get a 1099 even if incorporated)</label></div>
+<div class="actions"><button class="btn primary" type="submit">Save</button></div>
+</form>
+{% endblock %}

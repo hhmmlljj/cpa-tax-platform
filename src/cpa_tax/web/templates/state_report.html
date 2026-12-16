@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><p class="sub"><a href="/app/taxes?year={{ year }}">Taxes</a></p><h1>State quarterly wage report · Q{{ quarter }} {{ year }}</h1>
+<p class="sub">Each quarter you report every employee's wages to the state and pay unemployment insurance (plus Washington's paid leave, long-term care and workers' comp).</p></div>
+<button class="btn noprint" onclick="window.print()">Print</button></div>
+{% for r in reports %}
+<section class="card tbl"><h2>{{ STATE_NAMES.get(r.state, r.state) }}</h2>
+<table><thead><tr><th>Employee</th><th class="n">Wages</th>{% for code in r.totals %}<th class="n">{{ code|taxname }} taxable wages</th>{% endfor %}</tr></thead><tbody>
+{% for e in r.employees %}{% set emp = names.get(e.employee_id) %}
+<tr><td>{{ emp.first_name ~ ' ' ~ emp.last_name if emp else e.employee_id }}{% if emp %} <small class="muted">···{{ emp.ssn_last4 }}</small>{% endif %}</td><td class="n">{{ e.gross_wages|money }}</td>
+{% for code in r.totals %}<td class="n">{{ e.taxable_wages.get(code, 0)|money }}</td>{% endfor %}</tr>
+{% else %}<tr><td colspan="9" class="muted">No wages this quarter.</td></tr>{% endfor %}
+</tbody></table>
+{% if r.totals %}<h3>Due this quarter</h3><table><thead><tr><th>Item</th><th class="n">Taxable wages</th><th class="n">Employee share</th><th class="n">Employer share</th></tr></thead><tbody>
+{% for code, t in r.totals.items() %}<tr><td>{{ code|taxname }}</td><td class="n">{{ t.taxable_wages|money }}</td><td class="n">{{ t.employee|money }}</td><td class="n">{{ t.employer|money }}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+</section>
+{% else %}<div class="card muted">No employees yet.</div>{% endfor %}
+{% endblock %}

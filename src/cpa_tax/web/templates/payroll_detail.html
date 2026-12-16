@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><p class="sub"><a href="/app/payroll">Payroll</a></p><h1>Payroll for {{ run.pay_date }}</h1>
+<p class="sub">Period {{ run.period_start }} – {{ run.period_end }} · {% if run.status == 'approved' %}<span class="pill ok">Approved</span>{% else %}<span class="pill warn">Draft: review, then click "Approve payroll"</span>{% endif %}</p></div></div>
+
+<div class="grid">
+<div class="card"><div class="label">Take-home pay (net)</div><div class="big">{{ tot.net|money }}</div></div>
+<div class="card"><div class="label">Taxes withheld from pay</div><div class="big">{{ tot.ee|money }}</div></div>
+<div class="card"><div class="label">Employer taxes</div><div class="big">{{ tot.er|money }}</div></div>
+<div class="card dark"><div class="label">Total cost to the business</div><div class="big">{{ (tot.gross + tot.er)|money }}</div></div>
+</div>
+
+<section class="card">
+<div class="tbl"><table>
+<thead><tr><th>Employee</th><th class="n">Gross</th><th class="n">Pre-tax deductions</th><th class="n">Federal income tax</th><th class="n">Social Security</th><th class="n">Medicare</th><th class="n">State</th><th class="n">Net</th><th class="n">Employer taxes</th><th></th></tr></thead>
+<tbody>
+{% for r in rows %}
+<tr><td><b>{{ r.emp.first_name }} {{ r.emp.last_name }}</b>{% for w in r.stub.warnings %}<br><small class="muted">Note: {{ w|warning }}</small>{% endfor %}</td>
+<td class="n">{{ r.stub.gross|money }}</td><td class="n">{{ r.ded|money }}</td><td class="n">{{ r.fit|money }}</td><td class="n">{{ r.ss|money }}</td><td class="n">{{ r.med|money }}</td><td class="n">{{ r.state|money }}</td>
+<td class="n"><b>{{ r.stub.net_pay|money }}</b></td><td class="n">{{ r.er|money }}</td><td style="white-space:nowrap"><a href="/app/stubs/{{ r.stub.id }}">Stub</a></td></tr>
+{% endfor %}
+<tr class="total"><td>Total</td><td class="n">{{ tot.gross|money }}</td><td class="n">{{ tot.ded|money }}</td><td colspan="4"></td><td class="n">{{ tot.net|money }}</td><td class="n">{{ tot.er|money }}</td><td></td></tr>
+</tbody></table></div>
+<details style="margin-top:12px" class="muted"><summary>How are these taxes calculated?</summary>
+<p>Federal income tax uses each person's W-4 and the IRS Pub 15-T tables for the year. Social Security is 6.2% and Medicare 1.45%, and the business pays a matching amount. Federal and state unemployment are paid by the business and stop at the yearly wage base. Every pay stub shows the rule and official source used for each line.</p></details>
+</section>
+
+{% if run.status == 'draft' %}
+<div class="actions noprint">
+<form method="post" action="/app/payroll/{{ run.id }}/approve"><button class="btn go" type="submit">Approve payroll</button></form>
+<form method="post" action="/app/payroll/{{ run.id }}/delete"><button class="btn" type="submit">Delete draft and start over</button></form>
+</div>
+{% else %}
+<div class="card" style="background:#EEF5F1;border-color:#CFE2D7">
+<h2>Approved</h2>
+<ul style="margin:0;padding-left:20px">
+<li>Booked automatically: wages {{ tot.gross|money }}, employer payroll taxes {{ tot.er|money }}.</li>
+<li>Federal payroll taxes to deposit with the IRS: {{ deposit|money }} (income tax withheld plus both halves of Social Security and Medicare). The due date is on your to-do list.</li>
+<li>Pay your employees their net pay by bank transfer or check.</li>
+</ul>
+</div>
+{% endif %}
+{% endblock %}

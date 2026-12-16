@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ client.legal_name if client else "Payroll & taxes" }}{% endblock %}</title>
+<link rel="stylesheet" href="/app/static/app.css">
+</head>
+<body>
+{% if user %}
+<div class="shell">
+<aside class="side">
+  <div class="biz"><b>{{ client.legal_name if client else "" }}</b><span>{{ ENTITY_NAMES.get(client.entity_type, "") if client else "" }} · {{ STATE_NAMES.get(client.home_state, client.home_state) if client else "" }}</span></div>
+  <nav aria-label="Main">
+    {% for key, label, href in [("home","Home","/app"),("employees","Employees","/app/employees"),("payroll","Payroll","/app/payroll"),("contractors","Contractors / 1099","/app/contractors"),("taxes","Taxes & filings","/app/taxes"),("books","Books","/app/books"),("settings","Settings","/app/settings")] %}
+    <a href="{{ href }}" class="{{ 'on' if nav.startswith(key) or (key=='employees' and nav.startswith('employee')) or (key=='payroll' and nav in ('stub',)) or (key=='contractors' and nav.startswith('contractor')) or (key=='taxes' and nav in ('w2','f941','f1099','state_report')) else '' }}">{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <div class="foot">{{ user.name }}<br>
+    <form method="post" action="/app/logout"><button type="submit">Sign out</button></form>
+  </div>
+</aside>
+<main>
+{% if flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}
+{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+{% block main %}{% endblock %}
+</main>
+</div>
+{% else %}
+{% block public %}{% endblock %}
+{% endif %}
+</body>
+</html>

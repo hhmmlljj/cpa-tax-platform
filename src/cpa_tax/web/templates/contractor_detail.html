@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><p class="sub"><a href="/app/contractors">Contractors</a></p><h1>{{ c.business_name or c.name }}</h1>
+<p class="sub">{{ CON_TYPES.get(c.entity_type) }}{% if c.tin_last4 %} · {{ c.tin_type|upper }} ···{{ c.tin_last4 }} · W-9 received {{ c.w9_received_on }}{% else %} · <b style="color:#7A3E06">No W-9 yet</b>{% endif %}</p></div></div>
+{% if summary %}
+<div class="grid">
+<div class="card"><div class="label">Paid in {{ year }}</div><div class="big">{{ summary.paid_total|money }}</div></div>
+<div class="card"><div class="label">Reportable on 1099-NEC</div><div class="big">{{ summary.reportable|money }}</div></div>
+<div class="card"><div class="label">24% backup withholding</div><div class="big">{{ summary.backup_withholding|money }}</div></div>
+</div>
+{% endif %}
+<form method="post" action="/app/contractors/{{ c.id }}/payments" class="card">
+<h2>Record a payment</h2>
+{% if not c.tin_last4 and c.entity_type != 'corporation' %}<p class="sub" style="color:#7A3E06">No W-9: payments by check, cash or transfer automatically have 24% backup withholding taken out.</p>{% endif %}
+<div class="fields">
+<label class="f">Paid on<input type="date" name="paid_on" required value="{{ today }}"></label>
+<label class="f">Amount<input name="amount" required inputmode="decimal" placeholder="0.00"></label>
+<label class="f">Paid by<select name="method">{% for k, v in PAY_METHODS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+<label class="f">Memo<input name="memo" placeholder="Job site / invoice"></label>
+</div>
+<div class="actions"><button class="btn primary" type="submit">Record</button></div>
+</form>
+{% if not c.tin_last4 %}
+<form method="post" action="/app/contractors/{{ c.id }}/w9" class="card">
+<h2>Got the W-9</h2>
+<div class="fields">
+<label class="f">Tax ID (SSN or EIN)<input name="tin" required></label>
+<label class="f">Type<select name="tin_type"><option value="ssn">SSN</option><option value="ein">EIN</option></select></label>
+<label class="f">Received on<input type="date" name="received_on" required value="{{ today }}"></label>
+</div>
+<div class="actions"><button class="btn primary" type="submit">Save</button></div>
+</form>
+{% endif %}
+<section class="card tbl"><h2>Payments</h2>
+<table><thead><tr><th>Date</th><th>Method</th><th class="n">Amount</th><th class="n">24% withheld</th><th class="n">Paid out</th><th>Memo</th></tr></thead><tbody>
+{% for p in c.payments|reverse %}<tr><td>{{ p.paid_on }}</td><td>{{ PAY_METHODS.get(p.method, p.method) }}</td><td class="n">{{ p.amount|money }}</td><td class="n">{{ p.backup_withholding|money }}</td><td class="n">{{ (p.amount - p.backup_withholding)|money }}</td><td>{{ p.memo or '' }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No payments yet.</td></tr>{% endfor %}
+</tbody></table></section>
+{% endblock %}

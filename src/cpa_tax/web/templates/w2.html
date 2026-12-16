@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><p class="sub"><a href="/app/taxes?year={{ year }}">Taxes</a></p><h1>{{ year }} W-2 / W-3</h1>
+<p class="sub">One per employee. Give them to employees and file the W-2s and W-3 with the Social Security Administration by January 31. Preview built from approved payroll.</p></div>
+<button class="btn noprint" onclick="window.print()">Print</button></div>
+{% for w in w2s %}
+<div class="form-w2">
+<div class="hd"><span>W-2 Wage and Tax Statement · {{ w.employee_name }}</span><span>{{ year }}</span></div>
+<div class="boxes">
+<div class="box"><small>a Employee SSN</small><b>{{ w.ssn }}</b></div>
+<div class="box"><small>b Employer EIN</small><b>{{ '**-***' ~ client.ein_last4 if client.ein_last4 else 'not set' }}</b></div>
+<div class="box"><small>c Employer</small><b>{{ client.legal_name }}</b></div>
+<div class="box"><small>1 Wages, tips, other comp.</small><b>{{ w.box1_wages|money }}</b></div>
+<div class="box"><small>2 Federal income tax withheld</small><b>{{ w.box2_federal_withheld|money }}</b></div>
+<div class="box"><small>3 Social security wages</small><b>{{ w.box3_ss_wages|money }}</b></div>
+<div class="box"><small>4 Social security tax withheld</small><b>{{ w.box4_ss_withheld|money }}</b></div>
+<div class="box"><small>5 Medicare wages and tips</small><b>{{ w.box5_medicare_wages|money }}</b></div>
+<div class="box"><small>6 Medicare tax withheld</small><b>{{ w.box6_medicare_withheld|money }}</b></div>
+<div class="box"><small>12</small><b>{% for b in w.box12 %}{{ b.code }} {{ b.amount|money }}{% else %}—{% endfor %}</b></div>
+<div class="box"><small>14 Other</small><b>{% for k, v in w.box14_other.items() %}{{ k|taxname }} {{ v|money }}<br>{% else %}—{% endfor %}</b></div>
+<div class="box"><small>15 State</small><b>{{ w.box15_state }}</b></div>
+<div class="box"><small>16–17 State wages / state income tax</small><b>N/A (no state income tax)</b></div>
+</div></div>
+{% else %}<div class="card muted">No approved payroll for {{ year }} yet.</div>{% endfor %}
+{% if w2s %}
+<div class="form-w2">
+<div class="hd"><span>W-3 Transmittal (filed with the SSA)</span><span>{{ year }}</span></div>
+<div class="boxes">
+<div class="box"><small>c Total number of W-2s</small><b>{{ w3.box_c_total_w2s }}</b></div>
+<div class="box"><small>1 Wages</small><b>{{ w3.box1_wages|money }}</b></div>
+<div class="box"><small>2 Federal income tax withheld</small><b>{{ w3.box2_federal_withheld|money }}</b></div>
+<div class="box"><small>3 Social security wages</small><b>{{ w3.box3_ss_wages|money }}</b></div>
+<div class="box"><small>4 Social security tax withheld</small><b>{{ w3.box4_ss_withheld|money }}</b></div>
+<div class="box"><small>5 Medicare wages and tips</small><b>{{ w3.box5_medicare_wages|money }}</b></div>
+<div class="box"><small>6 Medicare tax withheld</small><b>{{ w3.box6_medicare_withheld|money }}</b></div>
+<div class="box"><small>12a Deferred compensation</small><b>{{ w3.box12a_deferred_comp|money }}</b></div>
+</div></div>
+{% endif %}
+{% endblock %}

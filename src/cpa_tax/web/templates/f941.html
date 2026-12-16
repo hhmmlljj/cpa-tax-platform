@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><p class="sub"><a href="/app/taxes?year={{ f.year }}">Taxes</a></p><h1>Form 941 · Q{{ f.quarter }} {{ f.year }}</h1>
+<p class="sub">Your quarterly federal payroll tax return: income tax withheld plus both halves of Social Security and Medicare. Line by line from this quarter's approved payroll.</p></div>
+<button class="btn noprint" onclick="window.print()">Print</button></div>
+<section class="card tbl"><table><tbody>
+<tr><td>Line 1 · Employees paid in the pay period including the 12th</td><td class="n">{{ f.line1_employees }}</td></tr>
+<tr><td>Line 2 · Wages, tips and other compensation</td><td class="n">{{ f.line2_wages|money }}</td></tr>
+<tr><td>Line 3 · Federal income tax withheld</td><td class="n">{{ f.line3_federal_withheld|money }}</td></tr>
+<tr><td>Line 5a · Social security wages {{ f.line5a_ss_wages|money }} × 12.4%</td><td class="n">{{ f.line5a_tax|money }}</td></tr>
+<tr><td>Line 5c · Medicare wages {{ f.line5c_medicare_wages|money }} × 2.9%</td><td class="n">{{ f.line5c_tax|money }}</td></tr>
+<tr><td>Line 5d · Additional Medicare wages {{ f.line5d_addl_medicare_wages|money }} × 0.9%</td><td class="n">{{ f.line5d_tax|money }}</td></tr>
+<tr><td>Line 5e · Total Social Security and Medicare</td><td class="n">{{ f.line5e_total|money }}</td></tr>
+<tr><td>Line 6 · Total before adjustments</td><td class="n">{{ f.line6_total_before_adjustments|money }}</td></tr>
+<tr><td>Line 7 · Fractions of cents adjustment</td><td class="n">{{ f.line7_fractions_of_cents|money }}</td></tr>
+<tr class="total"><td>Line 10 / 12 · Total tax for the quarter</td><td class="n">{{ f.line12_total_after_credits|money }}</td></tr>
+</tbody></table></section>
+<section class="card"><h3>Line 16 · Monthly liability (monthly depositors)</h3>
+<div class="grid">{% for k, v in f.line16_monthly_liability.items() %}<div class="card"><div class="label">Month {{ loop.index }}</div><div class="big">{{ v|money }}</div></div>{% endfor %}</div>
+</section>
+{% endblock %}

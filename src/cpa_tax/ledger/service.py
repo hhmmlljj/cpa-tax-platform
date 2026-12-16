@@ -24,10 +24,18 @@ DEFAULT_CHART = [
     ("2230", "State unemployment payable", "liability"),
     ("2240", "Other state payroll liabilities", "liability"),
     ("2250", "Employee deductions payable", "liability"),
+    ("2260", "Backup withholding payable", "liability"),
     ("3000", "Owner's equity", "equity"),
+    ("3100", "Owner draws", "equity"),
     ("4000", "Revenue", "income"),
     ("6000", "Wages and salaries", "expense"),
     ("6100", "Employer payroll taxes", "expense"),
+    ("6200", "Contract labor", "expense"),
+    ("6300", "Materials and supplies", "expense"),
+    ("6400", "Vehicle and fuel", "expense"),
+    ("6500", "Insurance", "expense"),
+    ("6600", "Rent and utilities", "expense"),
+    ("6700", "Tools and equipment", "expense"),
     ("6900", "Other expenses", "expense"),
 ]
 
@@ -199,3 +207,57 @@ def import_bank_csv(session: Session, client: Client, text: str) -> list[Journal
         entries.append(post_entry(session, client, date, memo, lines, source_type="bank_import"))
         existing.add((date, memo))
     return entries
+
+
+def expense_and_income_accounts(session: Session, client: Client) -> list[Account]:
+    accounts = ensure_chart(session, client)
+    return sorted((a for a in accounts.values() if a.type in ("income", "expense", "equity") and a.number != "1900"),
+                  key=lambda a: a.number)
+
+
+def uncategorized(session: Session, client: Client) -> list[dict]:
+    """Bank-imported entries still sitting in the uncategorized account."""
+    accounts = ensure_chart(session, client)
+    sus = accounts["1900"].id
+    out = []
+    q = select(JournalEntry).where(JournalEntry.client_id == client.id, JournalEntry.source_type == "bank_import")
+    for e in session.scalars(q.order_by(JournalEntry.entry_date.desc())):
+        line = next((ln for ln in e.lines if ln.account_id == sus), None)
+        if line is None:
+            continue
+        amount = D(line.credit) - D(line.debit)   # positive: money in
+        out.append({"entry": e, "amount": amount, "guess": guess_account(e.memo, amount)})
+    return out
+
+
+GUESSES = [
+    (("HOME DEPOT", "LOWE", "FERGUSON", "SUPPLY", "MENARDS"), "6300"),
+    (("SHELL", "CHEVRON", "EXXON", "VALERO", "BP ", "FUEL", "GAS"), "6400"),
+    (("INSURANCE", "INS ", "PROGRESSIVE", "GEICO", "STATE FARM"), "6500"),
+    (("RENT", "ELECTRIC", "UTILIT", "WATER", "AT&T", "VERIZON", "T-MOBILE"), "6600"),
+    (("HARBOR FREIGHT", "MILWAUKEE", "DEWALT", "SNAP-ON"), "6700"),
+]
+
+
+def guess_account(memo: str, amount: Decimal) -> str:
+    if amount > ZERO:
+        return "4000"
+    text = memo.upper()
+    for words, number in GUESSES:
+        if any(w in text for w in words):
+            return number
+    return "6900"
+
+
+def reclassify(session: Session, client: Client, entry_id: int, account_number: str) -> None:
+    """Move a bank-imported entry out of the uncategorized account."""
+    accounts = ensure_chart(session, client)
+    if account_number not in accounts or account_number in ("1000", "1900"):
+        raise KeyError(f"account {account_number} cannot be used here")
+    e = session.get(JournalEntry, entry_id)
+    if e is None or e.client_id != client.id:
+        raise KeyError("entry not found")
+    for ln in e.lines:
+        if ln.account_id == accounts["1900"].id:
+            ln.account_id = accounts[account_number].id
+    session.flush()

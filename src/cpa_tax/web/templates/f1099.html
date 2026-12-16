@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><p class="sub"><a href="/app/contractors">Contractors</a></p><h1>{{ data.year }} 1099-NEC</h1>
+<p class="sub">Send to contractors and file with the IRS by January 31. Only contractors who need one are listed ($2,000 or more, or 24% was withheld).</p></div>
+<button class="btn noprint" onclick="window.print()">Print</button></div>
+{% for fm in data.forms %}
+<div class="form-w2">
+<div class="hd"><span>1099-NEC · {{ fm.recipient_name }}</span><span>{{ data.year }}</span></div>
+<div class="boxes">
+<div class="box"><small>Payer</small><b>{{ data.payer }}</b></div>
+<div class="box"><small>Payer TIN</small><b>{{ data.payer_tin or 'EIN not set' }}</b></div>
+<div class="box"><small>Recipient TIN</small><b>{% if fm.missing_tin %}<span style="color:#7A3E06">Missing W-9</span>{% else %}{{ fm.recipient_tin }}{% endif %}</b></div>
+<div class="box"><small>1 Nonemployee compensation</small><b>{{ fm.box1_nonemployee_compensation|money }}</b></div>
+<div class="box"><small>4 Federal income tax withheld</small><b>{{ fm.box4_federal_withheld|money }}</b></div>
+</div></div>
+{% else %}<div class="card muted">No contractors need a 1099-NEC for {{ data.year }}.</div>{% endfor %}
+{% if data.form_945_backup_withholding and data.form_945_backup_withholding > 0 %}
+<div class="card"><b>Form 945:</b> backup withholding (24%) this year totals {{ data.form_945_backup_withholding|money }}. Report it to the IRS on Form 945 by January 31.</div>
+{% endif %}
+{% endblock %}

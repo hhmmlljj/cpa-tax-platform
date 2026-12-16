@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><h1>Settings</h1><p class="sub">These details are printed on your W-2s, 941s and 1099s, and drive how taxes are calculated.</p></div></div>
+<form method="post" action="/app/settings" class="card">
+<h2>Company</h2>
+<div class="fields">
+<label class="f">Legal business name<input name="legal_name" value="{{ client.legal_name }}" required></label>
+<label class="f">EIN <small>{{ 'on file ···' ~ client.ein_last4 ~ ', leave blank to keep' if client.ein_last4 else '9 digits, e.g. 12-3456789' }}</small><input name="ein" placeholder="{{ '**-***' ~ client.ein_last4 if client.ein_last4 else '12-3456789' }}"></label>
+<label class="f">Business type<select name="entity_type">{% for k, v in ENTITY_NAMES.items() %}<option value="{{ k }}" {{ 'selected' if client.entity_type == k }}>{{ v }}</option>{% endfor %}</select></label>
+<label class="f">Federal deposit schedule <small>the IRS tells you each year; new businesses are usually monthly</small><select name="deposit_schedule"><option value="monthly" {{ 'selected' if client.deposit_schedule == 'monthly' }}>Monthly</option><option value="semiweekly" {{ 'selected' if client.deposit_schedule == 'semiweekly' }}>Semiweekly</option></select></label>
+</div>
+{% for st, a in sa.items() %}
+<h3>{{ STATE_NAMES.get(st, st) }}</h3>
+<div class="fields">
+<label class="f">State unemployment account number<input name="sui_acct_{{ st }}" value="{{ a.sui_account_number or '' }}"></label>
+<label class="f">State unemployment rate % <small>from the state's yearly rate notice</small><input name="sui_rate_{{ st }}" inputmode="decimal" value="{{ '%.4g'|format(a.sui_rate * 100) if a.sui_rate is not none else '' }}"></label>
+<label class="f">Employees in this state<input name="count_{{ st }}" inputmode="numeric" value="{{ a.employee_count or '' }}"></label>
+{% if st == 'WA' %}
+<label class="f">L&amp;I workers' comp: employer per hour <small>from your risk class rate notice</small><input name="lni_er_{{ st }}" inputmode="decimal" value="{{ a.lni_employer_hourly or '' }}"></label>
+<label class="f">L&amp;I: employee per hour<input name="lni_ee_{{ st }}" inputmode="decimal" value="{{ a.lni_employee_hourly or '' }}"></label>
+{% endif %}
+</div>
+{% endfor %}
+<div class="actions"><button class="btn primary" type="submit">Save</button></div>
+</form>
+<section class="card tbl"><h2>Who can sign in</h2>
+<table><thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead><tbody>
+{% for u in users %}<tr><td>{{ u.name }}</td><td>{{ u.email }}</td><td>{{ {'business_owner':'Owner','accountant':'Accountant / bookkeeper','client_contact':'View only','cpa_admin':'CPA admin','cpa_staff':'CPA staff'}.get(u.role, u.role) }}</td></tr>{% endfor %}
+</tbody></table>
+{% if user.role == 'business_owner' %}
+<form method="post" action="/app/settings/invite" style="margin-top:12px">
+<h3>Invite your accountant or bookkeeper</h3>
+<div class="fields">
+<label class="f">Name<input name="name" required></label>
+<label class="f">Email<input type="email" name="email" required></label>
+<label class="f">Access<select name="role"><option value="accountant">Accountant: can enter data and run payroll</option><option value="client_contact">View only</option></select></label>
+</div>
+<div class="actions"><button class="btn primary" type="submit">Invite</button></div>
+</form>
+{% endif %}
+</section>
+<form method="post" action="/app/logout" class="noprint" style="margin-top:8px"><button class="btn" type="submit">Sign out</button></form>
+{% endblock %}

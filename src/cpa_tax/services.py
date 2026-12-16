@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cpa_tax.db.models import (
+    ApiToken,
     AuditLog,
     Client,
     ClientStateAccount,
@@ -27,7 +28,7 @@ from cpa_tax.db.models import (
 )
 from cpa_tax.deadlines import calendar
 from cpa_tax.ledger import service as ledger
-from cpa_tax.money import ZERO, D
+from cpa_tax.money import ZERO, D, cents
 from cpa_tax.payroll import (
     Deduction,
     DeductionKind,
@@ -40,7 +41,14 @@ from cpa_tax.payroll import (
     calculate_paycheck,
 )
 from cpa_tax.payroll.engine import SUPPORTED_STATES
-from cpa_tax.security.crypto import encrypt, hash_token, last4
+from cpa_tax.security.crypto import encrypt, hash_password, hash_token, last4, verify_password
+
+# Roles. CPA-firm users see every client of their firm; the other roles are
+# tied to one client (``User.client_id``).
+WRITE_ROLES = ("cpa_admin", "cpa_staff", "business_owner", "accountant")
+ADMIN_ROLES = ("cpa_admin", "business_owner")
+CLIENT_SCOPED_ROLES = ("client_contact", "business_owner", "accountant")
+ALL_ROLES = ("cpa_admin", "cpa_staff", "client_contact", "business_owner", "accountant")
 
 
 class NotFound(LookupError):
@@ -74,28 +82,97 @@ def create_firm_with_admin(session: Session, firm_name: str, email: str, name: s
     return firm, user, token
 
 
+ENTITY_TYPES = ("sole_prop", "single_member_llc", "partnership", "s_corp", "c_corp")
+EMPLOYMENT_TYPES = ("full_time", "part_time", "seasonal", "temporary")
+
+
+def signup_business(session: Session, *, business_name: str, owner_name: str, email: str, password: str,
+                    state: str, entity_type: str = "single_member_llc", ein: str | None = None,
+                    deposit_schedule: str = "monthly") -> tuple[Firm, Client, User, str]:
+    """A small business signs up on its own: it becomes its own tenant with one
+    client (itself) and an owner who can do everything for that business."""
+    if len(password) < 8:
+        raise InvalidRequest("password must be at least 8 characters")
+    if entity_type not in ENTITY_TYPES:
+        raise InvalidRequest(f"entity_type must be one of {ENTITY_TYPES}")
+    state = state.upper()
+    if state not in SUPPORTED_STATES:
+        raise InvalidRequest(f"{state} is not supported yet; supported states are {sorted(SUPPORTED_STATES)}")
+    firm = Firm(name=business_name, kind="business")
+    session.add(firm)
+    session.flush()
+    client = Client(firm_id=firm.id, legal_name=business_name, home_state=state, entity_type=entity_type,
+                    deposit_schedule=deposit_schedule,
+                    ein_encrypted=encrypt(ein) if ein else None, ein_last4=last4(ein) if ein else None)
+    session.add(client)
+    session.flush()
+    session.add(ClientStateAccount(firm_id=firm.id, client_id=client.id, state=state))
+    ledger.ensure_chart(session, client)
+    user, token = create_user(session, None, email, owner_name, "business_owner", client_id=client.id, firm_id=firm.id)
+    user.password_hash = hash_password(password)
+    audit(session, user, "signup", "client", client.id, entity_type=entity_type)
+    session.flush()
+    session.refresh(client)
+    return firm, client, user, token
+
+
+def authenticate(session: Session, email: str, password: str) -> User | None:
+    user = session.scalar(select(User).where(User.email == email.strip().lower()))
+    if user is None or not verify_password(password, user.password_hash):
+        return None
+    return user
+
+
+def set_password(session: Session, user: User, password: str) -> None:
+    if len(password) < 8:
+        raise InvalidRequest("password must be at least 8 characters")
+    user.password_hash = hash_password(password)
+
+
 def create_user(session: Session, actor: User | None, email: str, name: str, role: str,
                 client_id: int | None = None, firm_id: int | None = None) -> tuple[User, str]:
     if actor is not None:
-        require_role(actor, "cpa_admin")
+        require_role(actor, *ADMIN_ROLES)
         firm_id = actor.firm_id
+        if actor.role == "business_owner":
+            # A business can add its own staff, an outside accountant or another owner, all tied to the business.
+            if role not in CLIENT_SCOPED_ROLES:
+                raise Forbidden("a business can invite business_owner, accountant or client_contact users")
+            client_id = actor.client_id
         if client_id is not None:
             get_client(session, actor, client_id)
-    if role not in ("cpa_admin", "cpa_staff", "client_contact"):
+    if role not in ALL_ROLES:
         raise InvalidRequest(f"unknown role {role}")
-    if role == "client_contact" and client_id is None:
-        raise InvalidRequest("client_contact needs a client_id")
+    if role in CLIENT_SCOPED_ROLES and client_id is None:
+        raise InvalidRequest(f"{role} needs a client_id")
+    if session.scalar(select(User).where(User.email == email.strip().lower())) is not None:
+        raise InvalidRequest("this email already has an account")
     token = secrets.token_urlsafe(32)
-    user = User(firm_id=firm_id, email=email, name=name, role=role, client_id=client_id,
-                api_token_hash=hash_token(token))
+    email = email.strip().lower()
+    user = User(firm_id=firm_id, email=email, name=name, role=role, client_id=client_id)
     session.add(user)
     session.flush()
+    session.add(ApiToken(user_id=user.id, token_hash=hash_token(token), kind="api"))
     audit(session, actor, "create", "user", user.id, firm_id=firm_id, email=email, role=role)
     return user, token
 
 
 def user_for_token(session: Session, token: str) -> User | None:
-    return session.scalar(select(User).where(User.api_token_hash == hash_token(token)))
+    return session.scalar(select(User).join(ApiToken, ApiToken.user_id == User.id)
+                          .where(ApiToken.token_hash == hash_token(token)))
+
+
+def issue_token(session: Session, user: User, kind: str = "session") -> str:
+    token = secrets.token_urlsafe(32)
+    session.add(ApiToken(user_id=user.id, token_hash=hash_token(token), kind=kind))
+    session.flush()
+    return token
+
+
+def revoke_token(session: Session, token: str) -> None:
+    t = session.scalar(select(ApiToken).where(ApiToken.token_hash == hash_token(token)))
+    if t is not None:
+        session.delete(t)
 
 
 def require_role(user: User, *roles: str) -> None:
@@ -105,13 +182,17 @@ def require_role(user: User, *roles: str) -> None:
 
 # ---------- clients ----------
 
-def create_client(session: Session, user: User, legal_name: str, ein: str, home_state: str,
-                  deposit_schedule: str = "monthly", state_accounts: list[dict] | None = None) -> Client:
+def create_client(session: Session, user: User, legal_name: str, ein: str | None, home_state: str,
+                  deposit_schedule: str = "monthly", state_accounts: list[dict] | None = None,
+                  entity_type: str = "single_member_llc") -> Client:
     require_role(user, "cpa_admin", "cpa_staff")
+    if entity_type not in ENTITY_TYPES:
+        raise InvalidRequest(f"entity_type must be one of {ENTITY_TYPES}")
     if deposit_schedule not in ("monthly", "semiweekly"):
         raise InvalidRequest("deposit_schedule must be monthly or semiweekly")
-    client = Client(firm_id=user.firm_id, legal_name=legal_name, ein_encrypted=encrypt(ein),
-                    ein_last4=last4(ein), home_state=home_state.upper(), deposit_schedule=deposit_schedule)
+    client = Client(firm_id=user.firm_id, legal_name=legal_name, ein_encrypted=encrypt(ein) if ein else None,
+                    ein_last4=last4(ein) if ein else None, home_state=home_state.upper(),
+                    deposit_schedule=deposit_schedule, entity_type=entity_type)
     session.add(client)
     session.flush()
     for sa in state_accounts or []:
@@ -123,7 +204,7 @@ def create_client(session: Session, user: User, legal_name: str, ein: str, home_
 
 def list_clients(session: Session, user: User) -> list[Client]:
     q = select(Client).where(Client.firm_id == user.firm_id)
-    if user.role == "client_contact":
+    if user.role in CLIENT_SCOPED_ROLES:
         q = q.where(Client.id == user.client_id)
     return list(session.scalars(q.order_by(Client.legal_name)))
 
@@ -132,13 +213,39 @@ def get_client(session: Session, user: User, client_id: int) -> Client:
     client = session.get(Client, client_id)
     if client is None or client.firm_id != user.firm_id:
         raise NotFound("client not found")
-    if user.role == "client_contact" and user.client_id != client_id:
+    if user.role in CLIENT_SCOPED_ROLES and user.client_id != client_id:
         raise NotFound("client not found")
     return client
 
 
+CLIENT_EDITABLE = {"legal_name", "ein", "deposit_schedule", "entity_type", "address", "fiscal_year_end_month"}
+
+
+def update_client(session: Session, user: User, client_id: int, **changes) -> Client:
+    require_role(user, *WRITE_ROLES)
+    client = get_client(session, user, client_id)
+    unknown = set(changes) - CLIENT_EDITABLE
+    if unknown:
+        raise InvalidRequest(f"cannot edit {sorted(unknown)}")
+    if "entity_type" in changes and changes["entity_type"] not in ENTITY_TYPES:
+        raise InvalidRequest(f"entity_type must be one of {ENTITY_TYPES}")
+    if "deposit_schedule" in changes and changes["deposit_schedule"] not in ("monthly", "semiweekly"):
+        raise InvalidRequest("deposit_schedule must be monthly or semiweekly")
+    if changes.get("ein"):
+        ein = changes.pop("ein")
+        if len("".join(ch for ch in ein if ch.isdigit())) != 9:
+            raise InvalidRequest("EIN must have 9 digits")
+        client.ein_encrypted, client.ein_last4 = encrypt(ein), last4(ein)
+    changes.pop("ein", None)
+    for k, v in changes.items():
+        setattr(client, k, v)
+    session.flush()
+    audit(session, user, "update", "client", client.id, fields=sorted(changes))
+    return client
+
+
 def upsert_state_account(session: Session, user: User, client_id: int, state: str, **fields) -> ClientStateAccount:
-    require_role(user, "cpa_admin", "cpa_staff")
+    require_role(user, *WRITE_ROLES)
     client = get_client(session, user, client_id)
     state = state.upper()
     sa = session.scalar(select(ClientStateAccount).where(
@@ -159,20 +266,20 @@ def create_employee(session: Session, user: User, client_id: int, *, first_name:
                     ssn: str, work_state: str, resident_state: str | None = None, pay_type: str,
                     pay_rate: Decimal, pay_frequency: str, hire_date: dt.date,
                     address: dict | None = None, exemptions: list[str] | None = None,
-                    w4: dict | None = None) -> Employee:
-    require_role(user, "cpa_admin", "cpa_staff")
+                    w4: dict | None = None, employment_type: str = "full_time",
+                    job_title: str | None = None, email: str | None = None) -> Employee:
+    require_role(user, *WRITE_ROLES)
     client = get_client(session, user, client_id)
     work_state = work_state.upper()
-    if work_state not in SUPPORTED_STATES:
-        raise InvalidRequest(f"work state {work_state} is not supported yet")
-    if pay_type not in ("salary", "hourly"):
-        raise InvalidRequest("pay_type must be salary or hourly")
-    PayFrequency(pay_frequency)
+    _validate_employee_fields(work_state, pay_type, pay_frequency, employment_type, D(pay_rate))
+    if len("".join(ch for ch in ssn if ch.isdigit())) != 9:
+        raise InvalidRequest("SSN must have 9 digits")
     emp = Employee(
         firm_id=client.firm_id, client_id=client.id, first_name=first_name, last_name=last_name,
         ssn_encrypted=encrypt(ssn), ssn_last4=last4(ssn), work_state=work_state,
-        resident_state=(resident_state or work_state).upper(), pay_type=pay_type, pay_rate=D(pay_rate),
+        resident_state=(resident_state or work_state).upper(), pay_type=pay_type, pay_rate=cents(pay_rate),
         pay_frequency=pay_frequency, hire_date=hire_date, address=address or {}, exemptions=exemptions or [],
+        employment_type=employment_type, job_title=job_title, email=email,
     )
     session.add(emp)
     session.flush()
@@ -183,6 +290,47 @@ def create_employee(session: Session, user: User, client_id: int, *, first_name:
         description=f"New hire report for {first_name} {last_name} ({work_state})",
     ))
     audit(session, user, "create", "employee", emp.id, client_id=client.id)
+    return emp
+
+
+def _validate_employee_fields(work_state: str, pay_type: str, pay_frequency: str, employment_type: str,
+                              pay_rate: Decimal) -> None:
+    if work_state not in SUPPORTED_STATES:
+        raise InvalidRequest(f"work state {work_state} is not supported yet")
+    if pay_type not in ("salary", "hourly"):
+        raise InvalidRequest("pay_type must be salary or hourly")
+    if employment_type not in EMPLOYMENT_TYPES:
+        raise InvalidRequest(f"employment_type must be one of {EMPLOYMENT_TYPES}")
+    if pay_rate <= 0:
+        raise InvalidRequest("pay rate must be more than 0")
+    try:
+        PayFrequency(pay_frequency)
+    except ValueError:
+        raise InvalidRequest(f"unknown pay frequency {pay_frequency}") from None
+
+
+EMPLOYEE_EDITABLE = {"first_name", "last_name", "job_title", "email", "address", "employment_type", "pay_type",
+                     "pay_rate", "pay_frequency", "work_state", "resident_state", "termination_date", "exemptions"}
+
+
+def update_employee(session: Session, user: User, employee_id: int, **changes) -> Employee:
+    """Edit an employee. Changes apply to pay runs created afterwards; past
+    stubs keep what they were calculated with. W-4 changes go through add_w4."""
+    require_role(user, *WRITE_ROLES)
+    emp = get_employee(session, user, employee_id)
+    unknown = set(changes) - EMPLOYEE_EDITABLE
+    if unknown:
+        raise InvalidRequest(f"cannot edit {sorted(unknown)}")
+    for k in ("work_state", "resident_state"):
+        if changes.get(k):
+            changes[k] = changes[k].upper()
+    merged = {k: changes.get(k, getattr(emp, k)) for k in ("work_state", "pay_type", "pay_frequency", "employment_type", "pay_rate")}
+    _validate_employee_fields(merged["work_state"], merged["pay_type"], merged["pay_frequency"],
+                              merged["employment_type"], D(merged["pay_rate"]))
+    for k, v in changes.items():
+        setattr(emp, k, cents(v) if k == "pay_rate" else v)
+    session.flush()
+    audit(session, user, "update", "employee", emp.id, fields=sorted(changes))
     return emp
 
 
@@ -283,7 +431,7 @@ def create_pay_run(session: Session, user: User, client_id: int, period_start: d
     "overtime_hours", "bonus", "deductions": [{"code", "amount", "kind"}]}.
     Salaried employees default to pay_rate per period; hourly employees need hours.
     """
-    require_role(user, "cpa_admin", "cpa_staff")
+    require_role(user, *WRITE_ROLES)
     client = get_client(session, user, client_id)
     overrides = {int(i["employee_id"]): i for i in items or []}
     run = PayRun(firm_id=client.firm_id, client_id=client.id, period_start=period_start,
@@ -361,7 +509,7 @@ def get_pay_run(session: Session, user: User, run_id: int) -> PayRun:
 
 def approve_pay_run(session: Session, user: User, run_id: int) -> PayRun:
     """Lock the run, post the payroll journal entry and add its deposit deadline."""
-    require_role(user, "cpa_admin", "cpa_staff")
+    require_role(user, *WRITE_ROLES)
     run = get_pay_run(session, user, run_id)
     if run.status != "draft":
         raise InvalidRequest("pay run is already approved")
@@ -399,6 +547,12 @@ def generate_deadlines(session: Session, user: User, client_id: int, year: int) 
     dues = calendar.federal_filings(year)
     for st in sorted(states):
         dues += calendar.state_filings(st, year)
+    dues += calendar.business_filings(client.entity_type, year, client.fiscal_year_end_month)
+    from cpa_tax.db.models import Contractor, ContractorPayment  # local: contractors are optional
+    if session.scalar(select(Contractor.id).where(Contractor.client_id == client.id).limit(1)) is not None:
+        has_backup = session.scalar(select(ContractorPayment.id).where(
+            ContractorPayment.client_id == client.id, ContractorPayment.backup_withholding > 0).limit(1)) is not None
+        dues += calendar.information_returns(year, backup_withholding=has_backup)
     out = [_upsert_deadline(session, client, d) for d in dues]
     session.flush()
     return out
@@ -410,6 +564,120 @@ def list_deadlines(session: Session, user: User, start: dt.date, end: dt.date, c
     if client_id is not None:
         get_client(session, user, client_id)
         q = q.where(Deadline.client_id == client_id)
-    elif user.role == "client_contact":
+    elif user.role in CLIENT_SCOPED_ROLES:
         q = q.where(Deadline.client_id == user.client_id)
     return list(session.scalars(q.order_by(Deadline.due_date, Deadline.client_id)))
+
+
+# ---------- owner's personal taxes ----------
+
+OWNER_TAX_FIELDS = {"filing_status", "prior_year_tax", "prior_year_agi", "other_w2_wages", "ownership_pct"}
+
+
+def update_owner_tax_profile(session: Session, user: User, client_id: int, **fields) -> Client:
+    require_role(user, *WRITE_ROLES)
+    client = get_client(session, user, client_id)
+    unknown = set(fields) - OWNER_TAX_FIELDS - {"payments"}
+    if unknown:
+        raise InvalidRequest(f"unknown owner tax fields {sorted(unknown)}")
+    if "filing_status" in fields and fields["filing_status"] not in ("single", "mfj", "mfs", "hoh"):
+        raise InvalidRequest("filing_status must be single, mfj, mfs or hoh")
+    client.owner_tax = {**(client.owner_tax or {}), **{k: str(v) for k, v in fields.items() if k != "payments"}}
+    if "payments" in fields:
+        client.owner_tax = {**client.owner_tax, "payments": {k: [str(x) for x in v] for k, v in fields["payments"].items()}}
+    session.flush()
+    audit(session, user, "update", "owner_tax", client.id)
+    return client
+
+
+def owner_tax_overview(session: Session, user: User, client_id: int, year: int, as_of: dt.date | None = None) -> dict:
+    """Profit so far, the owner's SE tax on it, and the 1040-ES installment plan."""
+    from cpa_tax import owner_tax
+
+    client = get_client(session, user, client_id)
+    as_of = min(as_of or dt.date.today(), dt.date(year, 12, 31))
+    pl = ledger.income_statement(session, client, dt.date(year, 1, 1), as_of)
+    profile = client.owner_tax or {}
+    share = D(profile.get("ownership_pct", "100")) / 100
+    profit = pl["net_income"] * share
+    months = max(as_of.month - (0 if as_of.day >= 28 else 1), 1)
+    projected = profit * 12 / months if as_of < dt.date(year, 12, 31) else profit
+    status = profile.get("filing_status", "single")
+    applies = client.entity_type in owner_tax.SE_ENTITIES
+    se = owner_tax.self_employment_tax(projected, year, D(profile.get("other_w2_wages", "0")), status) if applies else None
+    plan = None
+    if "prior_year_tax" in profile:
+        plan = owner_tax.safe_harbor_plan(
+            year, D(profile["prior_year_tax"]), D(profile.get("prior_year_agi", "0")), status,
+            paid=[D(x) for x in (profile.get("payments", {}) or {}).get(str(year), [])])
+    return {
+        "year": year, "as_of": as_of, "entity_type": client.entity_type, "se_tax_applies": applies,
+        "profit_to_date": cents(profit), "projected_profit": cents(projected),
+        "self_employment_tax": se, "estimated_tax_plan": plan, "profile": profile,
+    }
+
+
+def todo(session: Session, user: User, client_id: int, today: dt.date, days: int = 45) -> dict:
+    """What the business needs to do next, in plain language: upcoming
+    deadlines plus information that is missing and would change the numbers."""
+    from cpa_tax import contractors
+    from cpa_tax.deadlines.help import explain
+
+    client = get_client(session, user, client_id)
+    upcoming = []
+    for d in list_deadlines(session, user, today, today + dt.timedelta(days=days), client.id):
+        if d.status != "open":
+            continue
+        title, plain = explain(d.kind, d.period_label, d.jurisdiction)
+        upcoming.append({"id": d.id, "due_date": d.due_date, "kind": d.kind, "title": title, "plain": plain,
+                         "description": d.description, "days_left": (d.due_date - today).days})
+    missing = []
+    if not client.ein_last4 and list_employees(session, user, client.id):
+        missing.append({"key": "ein", "text": "Your EIN is missing. Any business with employees needs one; it goes on every 941 and W-2."})
+    for sa in client.state_accounts:
+        if sa.sui_rate is None:
+            missing.append({"key": f"sui_rate_{sa.state}",
+                            "text": f"Your {sa.state} unemployment insurance rate is missing, so the new-employer default rate is used. Enter it when the state sends your rate notice."})
+    for row in contractors.contractor_summary(session, user, client.id, today.year):
+        if row["missing_w9"] or (not row["w9_on_file"] and row["reportable"] > 0 and row["entity_type"] != "corporation"):
+            missing.append({"key": f"w9_{row['contractor_id']}",
+                            "text": f"Contractor {row['name']} hasn't given you a W-9. You've paid ${row['paid_total']:,} this year; without a tax ID, 24% must be withheld from future payments."})
+    if client.entity_type in ("sole_prop", "single_member_llc", "partnership") and "prior_year_tax" not in (client.owner_tax or {}):
+        missing.append({"key": "owner_tax", "text": "Enter last year's personal tax so we can work out your quarterly estimated payments."})
+    return {"client_id": client.id, "today": today, "upcoming": upcoming, "missing": missing}
+
+
+def delete_draft_pay_run(session: Session, user: User, run_id: int) -> None:
+    require_role(user, *WRITE_ROLES)
+    run = get_pay_run(session, user, run_id)
+    if run.status != "draft":
+        raise InvalidRequest("an approved pay run cannot be deleted")
+    for stub in run.stubs:
+        for line in stub.lines:
+            session.delete(line)
+        session.delete(stub)
+    session.delete(run)
+    audit(session, user, "delete", "pay_run", run_id)
+    session.flush()
+
+
+def set_deadline_status(session: Session, user: User, deadline_id: int, status: str) -> Deadline:
+    require_role(user, *WRITE_ROLES)
+    d = session.get(Deadline, deadline_id)
+    if d is None or d.firm_id != user.firm_id:
+        raise NotFound("deadline not found")
+    get_client(session, user, d.client_id)
+    if status not in ("open", "done"):
+        raise InvalidRequest("status must be open or done")
+    d.status = status
+    audit(session, user, "status", "deadline", d.id, status=status)
+    session.flush()
+    return d
+
+
+def reset_password_token(session: Session, user: User) -> str:
+    """Set a one-off temporary password for an invited user and return it."""
+    temp = secrets.token_urlsafe(9)
+    user.password_hash = hash_password(temp)
+    session.flush()
+    return temp

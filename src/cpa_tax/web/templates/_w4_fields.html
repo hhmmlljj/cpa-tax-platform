@@ -1,0 +1,13 @@
+<div class="fields">
+<label class="f">Filing status (W-4 step 1(c))<select name="filing_status">{% for k, v in FILING_NAMES.items() %}<option value="{{ k }}" {{ 'selected' if (w.filing_status or 'single') == k }}>{{ v }}</option>{% endfor %}</select></label>
+<label class="f">W-4 version<select name="form_version"><option value="2020" {{ 'selected' if (w.form_version or '2020') == '2020' }}>2020 or later</option><option value="pre2020" {{ 'selected' if w.form_version == 'pre2020' }}>2019 or earlier</option></select></label>
+<label class="f">Dependents (step 3, yearly)<input name="dependents_credit" inputmode="decimal" placeholder="0" value="{{ w.dependents_credit or '' }}"></label>
+<label class="f">Other income (step 4(a), yearly)<input name="other_income" inputmode="decimal" placeholder="0" value="{{ w.other_income or '' }}"></label>
+<label class="f">Deductions (step 4(b), yearly)<input name="w4_deductions" inputmode="decimal" placeholder="0" value="{{ w.deductions or w.w4_deductions or '' }}"></label>
+<label class="f">Extra withholding per paycheck (step 4(c))<input name="extra_withholding" inputmode="decimal" placeholder="0" value="{{ w.extra_withholding or '' }}"></label>
+<label class="f">Allowances <small>2019 or earlier W-4 only</small><input name="allowances" inputmode="numeric" placeholder="0" value="{{ w.allowances or '' }}"></label>
+</div>
+<div class="actions">
+<label class="check"><input type="checkbox" name="step2_checkbox" {{ 'checked' if w.step2_checkbox in (True, 'True', 'true') }}> Step 2(c) checked (multiple jobs or spouse works)</label>
+<label class="check"><input type="checkbox" name="exempt" {{ 'checked' if w.exempt in (True, 'True', 'true') }}> Employee claimed exempt</label>
+</div>

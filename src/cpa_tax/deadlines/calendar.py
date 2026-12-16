@@ -159,3 +159,54 @@ def state_filings(state: str, year: int) -> list[Due]:
 def new_hire_report_due(hire_date: dt.date) -> dt.date:
     """Federal floor: within 20 days of hire (42 U.S.C. 653a). Several states are stricter."""
     return roll_forward(hire_date + dt.timedelta(days=20))
+
+
+# ---------- small-business owner and entity deadlines ----------
+
+def estimated_tax_due_dates(year: int) -> list[dt.date]:
+    """Individual estimated tax (Form 1040-ES): Apr 15, Jun 15, Sep 15, Jan 15."""
+    return [roll_forward(d) for d in (
+        dt.date(year, 4, 15), dt.date(year, 6, 15), dt.date(year, 9, 15), dt.date(year + 1, 1, 15))]
+
+
+def _fifteenth_after(year: int, fye_month: int, months_after: int) -> dt.date:
+    m = fye_month + months_after
+    y = year + (m - 1) // 12
+    return roll_forward(dt.date(y, (m - 1) % 12 + 1, 15))
+
+
+ENTITY_RETURNS = {
+    # entity type: (form, months after year end, plain description)
+    "sole_prop": ("1040 Schedule C", 4, "Owner's personal return with Schedule C for the business"),
+    "single_member_llc": ("1040 Schedule C", 4, "Owner's personal return with Schedule C for the LLC"),
+    "partnership": ("1065", 3, "Partnership return; give each partner a Schedule K-1"),
+    "s_corp": ("1120-S", 3, "S corporation return; give each shareholder a Schedule K-1"),
+    "c_corp": ("1120", 4, "Corporation income tax return"),
+}
+
+
+def business_filings(entity_type: str, year: int, fye_month: int = 12) -> list[Due]:
+    """Income tax return and estimated tax deadlines for the tax year ending in ``year``."""
+    form, months, desc = ENTITY_RETURNS[entity_type]
+    if entity_type in ("sole_prop", "single_member_llc"):
+        fye_month = 12   # individuals file on the calendar year
+    out = [Due(form.split()[0] if form.startswith("1040") else form, "US", str(year),
+               _fifteenth_after(year, fye_month, months), f"{desc} ({form}) for {year}")]
+    if entity_type == "c_corp":
+        start = fye_month - 11   # first month of the tax year, possibly in the prior calendar year
+        for n, offset in enumerate((3, 5, 8, 11), start=1):
+            out.append(Due("1120-W", "US", f"{year}-{n}", _fifteenth_after(year - (start < 1), (start - 1) % 12 + 1, offset),
+                           f"Corporate estimated tax installment {n} for {year}"))
+    else:
+        for n, due in enumerate(estimated_tax_due_dates(year), start=1):
+            out.append(Due("1040-ES", "US", f"{year}-{n}", due, f"Owner's estimated tax payment {n} of 4 for {year}"))
+    return out
+
+
+def information_returns(year: int, backup_withholding: bool = False) -> list[Due]:
+    jan31 = roll_forward(dt.date(year + 1, 1, 31))
+    out = [Due("1099-NEC", "US", str(year), jan31,
+               f"Furnish Form 1099-NEC to contractors and file with the IRS for {year}")]
+    if backup_withholding:
+        out.append(Due("945", "US", str(year), jan31, f"Form 945 for backup withholding in {year}"))
+    return out

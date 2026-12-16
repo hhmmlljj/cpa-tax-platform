@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><h1>Employees</h1><p class="sub">Employees are paid through payroll with taxes withheld and get a W-2. People paid by the job who handle their own taxes go under Contractors.</p></div>
+<a class="btn primary" href="/app/employees/new">Add employee</a></div>
+<div class="card tbl">
+<table>
+<thead><tr><th>Name</th><th>Type</th><th>Work state</th><th>Pay</th><th>W-4 filing status</th><th>Hired</th><th>Status</th></tr></thead>
+<tbody>
+{% for e in employees %}
+{% set cert = e.certificates[-1] if e.certificates else None %}
+<tr>
+<td><a href="/app/employees/{{ e.id }}"><b>{{ e.first_name }} {{ e.last_name }}</b></a><br><small class="muted">{{ e.job_title or '' }} · SSN ···{{ e.ssn_last4 }}</small></td>
+<td>{{ EMPLOYMENT_NAMES.get(e.employment_type, e.employment_type) }}</td>
+<td>{{ e.work_state }}</td>
+<td>{% if e.pay_type == 'hourly' %}{{ e.pay_rate|money }} / hour{% else %}{{ (e.pay_rate * PERIODS.get(e.pay_frequency, 26))|money }} / year{% endif %}<br><small class="muted">{{ FREQ_NAMES.get(e.pay_frequency, e.pay_frequency) }}</small></td>
+<td>{{ FILING_NAMES.get(cert.data.filing_status, '') if cert else '—' }}</td>
+<td>{{ e.hire_date }}</td>
+<td>{% if e.termination_date %}<span class="pill">Left {{ e.termination_date }}</span>{% else %}<span class="pill ok">Active</span>{% endif %}</td>
+</tr>
+{% else %}
+<tr><td colspan="7" class="muted">No employees yet. Click "Add employee".</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="head"><div><h1>Books</h1><p class="sub">Payroll and contractor payments are booked automatically. Import your bank transactions for everything else: we suggest a category and you confirm it.</p></div></div>
+<div class="grid">
+<div class="card"><div class="label">Income {{ year }} (through {{ end }})</div><div class="big">{{ pl.income|money }}</div></div>
+<div class="card"><div class="label">Expenses</div><div class="big">{{ pl.expense|money }}</div></div>
+<div class="card dark"><div class="label">Profit</div><div class="big">{{ pl.net_income|money }}</div></div>
+</div>
+{% if uncategorized %}
+<section class="card tbl"><h2>To categorize ({{ uncategorized|length }})</h2>
+<table><thead><tr><th>Date</th><th>Description</th><th class="n">Amount</th><th>Category</th></tr></thead><tbody>
+{% for u in uncategorized %}<tr><td>{{ u.entry.entry_date }}</td><td>{{ u.entry.memo }}</td><td class="n">{{ u.amount|money }}</td>
+<td><form method="post" action="/app/books/categorize/{{ u.entry.id }}" class="actions" style="margin:0"><select name="account">{% for a in accounts %}<option value="{{ a.number }}" {{ 'selected' if a.number == u.guess }}>{{ a.number }} {{ a.name }}</option>{% endfor %}</select><button class="btn small go" type="submit">Confirm</button></form></td></tr>{% endfor %}
+</tbody></table></section>
+{% endif %}
+<form method="post" action="/app/books/import" enctype="multipart/form-data" class="card">
+<h2>Import bank transactions</h2>
+<p class="sub">Download a CSV from your bank with date, description and amount columns (deposits positive, payments negative). Transactions already imported are skipped.</p>
+<div class="actions"><input type="file" name="file" accept=".csv,text/csv" required><button class="btn primary" type="submit">Import</button></div>
+</form>
+<div class="grid">
+<section class="card tbl"><h2>Profit and loss</h2><table><tbody>
+{% for b in pl.rows if b.net %}<tr><td>{{ b.number }} {{ b.name }}</td><td class="n">{{ b.net|money }}</td></tr>{% else %}<tr><td class="muted">No income or expenses yet.</td></tr>{% endfor %}
+<tr class="total"><td>Profit</td><td class="n">{{ pl.net_income|money }}</td></tr></tbody></table></section>
+<section class="card tbl"><h2>Balance sheet ({{ end }})</h2><table><tbody>
+{% for b in bs.rows if b.net %}<tr><td>{{ b.number }} {{ b.name }}</td><td class="n">{{ b.net|money }}</td></tr>{% endfor %}
+<tr class="total"><td>Assets</td><td class="n">{{ bs.assets|money }}</td></tr>
+<tr><td>Liabilities</td><td class="n">{{ bs.liabilities|money }}</td></tr>
+<tr><td>Owner's equity (incl. this year's profit)</td><td class="n">{{ bs.equity|money }}</td></tr></tbody></table></section>
+</div>
+{% endblock %}

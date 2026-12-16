@@ -102,7 +102,7 @@ def form_941(session: Session, client: Client, year: int, quarter: int, rulebook
     lines = [ln for s in stubs for ln in s.lines]
 
     twelfth = dt.date(year, 3 * quarter, 12)
-    line1 = len({s.employee_id for s in stubs if s.pay_run.period_start <= twelfth <= s.pay_run.period_end})
+    line1 = len({s.employee_id for s in stubs if s.pay_run.period_start <= twelfth <= s.pay_run.period_end and D(s.gross) > 0})
     ss = book.get("SS", end).params
     med = book.get("MEDICARE", end).params
     addl = book.get("ADDL_MEDICARE", end).params
@@ -185,3 +185,80 @@ def nv_modified_business_tax(session: Session, client: Client, year: int, quarte
         "tax_due": cents(taxable * D(p.params["employer_rate"])),
         "rule_ref": p.ref,
     }
+
+
+def form_940(session: Session, client: Client, year: int, rulebook: RuleBook | None = None) -> dict:
+    """Annual FUTA return. Lines follow Form 940: 3 total payments, 4 exempt
+    payments (cafeteria plan), 5 payments over the $7,000 base, 7 taxable FUTA
+    wages, 8 tax, 12 total, 16 quarterly liability. Launch states have no
+    credit reduction, so lines 9-11 are zero."""
+    book = rulebook or default_rulebook()
+    stubs = _stubs(session, client, dt.date(year, 1, 1), dt.date(year, 12, 31))
+    line3 = cents(sum((D(s.gross) for s in stubs), ZERO))
+    line4 = cents(sum((D(s.gross) - D(s.fica_wages) for s in stubs), ZERO))
+    line7 = cents(sum((D(ln.taxable_wages or 0) for s in stubs for ln in s.lines
+                       if ln.kind == "tax" and ln.code == "FUTA"), ZERO))
+    line5 = line3 - line4 - line7
+    rate = D(book.get("FUTA", dt.date(year, 12, 31)).params["employer_rate"])
+    line8 = cents(line7 * rate)
+    # Line 16 by quarter from taxable wages x rate; any rounding difference goes
+    # to the last quarter with liability, because line 17 must equal line 12.
+    q_wages = defaultdict(lambda: ZERO)
+    for s in stubs:
+        q_wages[(s.pay_date.month - 1) // 3 + 1] += sum(
+            (D(ln.taxable_wages or 0) for ln in s.lines if ln.kind == "tax" and ln.code == "FUTA"), ZERO)
+    quarterly = {q: cents(q_wages[q] * rate) for q in (1, 2, 3, 4)}
+    last = max((q for q in quarterly if quarterly[q] > 0), default=None)
+    if last is not None:
+        quarterly[last] += line8 - sum(quarterly.values(), ZERO)
+    states = sorted({s.inputs.get("work_state") for s in stubs if s.inputs.get("work_state")})
+    # Deposit rule: deposit by the last day of the month after any quarter in
+    # which undeposited FUTA tax exceeds $500 (Form 940 instructions).
+    deposits, carry = [], ZERO
+    for q in (1, 2, 3, 4):
+        carry += cents(quarterly[q])
+        if carry > 500:
+            deposits.append({"quarter": q, "amount": carry})
+            carry = ZERO
+    return {
+        "year": year, "line1a_state": states[0] if len(states) == 1 else None,
+        "line1b_multi_state": len(states) > 1, "states": states,
+        "line3_total_payments": line3, "line4_exempt_payments": line4,
+        "line5_over_wage_base": line5, "line6_subtotal": line4 + line5,
+        "line7_taxable_futa_wages": line7, "line8_tax": line8,
+        "line9_10_11_adjustments": ZERO, "line12_total_tax": line8,
+        "line16_quarterly_liability": {f"q{q}": cents(quarterly[q]) for q in (1, 2, 3, 4)},
+        "line17_total_liability": cents(sum(quarterly.values(), ZERO)),
+        "deposits_required": deposits, "pay_with_return": carry, "stub_count": len(stubs),
+    }
+
+
+def federal_deposit(session: Session, client: Client, period_label: str) -> dict:
+    """Federal tax deposit for one FED_DEPOSIT deadline: monthly ("2026-03")
+    or semiweekly ("2026-03-06 payday")."""
+    if period_label.endswith("payday"):
+        day = dt.date.fromisoformat(period_label.split()[0])
+        start = end = day
+    else:
+        y, m = (int(x) for x in period_label.split("-"))
+        start = dt.date(y, m, 1)
+        end = (dt.date(y + (m == 12), m % 12 + 1, 1)) - dt.timedelta(days=1)
+    stubs = _stubs(session, client, start, end)
+    by_day: dict[dt.date, dict] = {}
+    for s in stubs:
+        row = by_day.setdefault(s.pay_date, {"pay_date": s.pay_date, "wages": ZERO, "fit": ZERO,
+                                             "ss": ZERO, "medicare": ZERO, "total": ZERO})
+        row["wages"] += D(s.gross)
+        for ln in s.lines:
+            if ln.kind != "tax":
+                continue
+            key = {"FIT": "fit", "SS": "ss", "MEDICARE": "medicare", "ADDL_MEDICARE": "medicare"}.get(ln.code)
+            if key:
+                row[key] += D(ln.amount)
+                row["total"] += D(ln.amount)
+    rows = [by_day[d] for d in sorted(by_day)]
+    total = cents(sum((r["total"] for r in rows), ZERO))
+    return {"period_label": period_label, "start": start, "end": end, "rows": rows,
+            "fit": cents(sum((r["fit"] for r in rows), ZERO)), "ss": cents(sum((r["ss"] for r in rows), ZERO)),
+            "medicare": cents(sum((r["medicare"] for r in rows), ZERO)), "total": total,
+            "tax_form": "941", "tax_period": f"{start.year} Q{(start.month - 1) // 3 + 1}"}
