@@ -10,7 +10,24 @@ Two ways in:
 
 Launch states are the nine with no state income tax: AK, FL, NH, NV, SD, TN, TX, WA, WY. California is phase 2; the data model already has room for it (see below).
 
-## Quick start
+## Download and run (no setup)
+
+Small businesses can use the desktop app: download it from the [Releases](../../releases) page, double-click, and the app opens in your browser. It runs only on your computer, keeps its data in a private folder there (SQLite plus the key that encrypts SSNs and tax IDs), and has Backup, Restore and Quit in Settings. Install steps for Mac, Windows and Linux are in [packaging/RELEASE_NOTES.md](packaging/RELEASE_NOTES.md).
+
+To run the same desktop mode from source: `uv run cpa-tax-desktop`.
+
+### Building the desktop app
+
+```
+uv sync --group build
+uv run python packaging/make_icons.py build/icons
+uv run pyinstaller packaging/cpa_tax.spec --noconfirm
+uv run python packaging/smoke_test.py dist/cpa-tax-platform/cpa-tax-platform   # Linux path; see release.yml for Mac/Windows
+```
+
+The `desktop-release` workflow builds macOS (Apple chip and Intel), Windows and Linux on every pull request and smoke-tests each build. Pushing a `v*` tag also attaches the files to a draft GitHub release for a maintainer to review and publish. The Mac and Windows builds are not code-signed yet, so the release notes explain the one-time "Open Anyway" / "Run anyway" step.
+
+## Quick start (server, for developers)
 
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 

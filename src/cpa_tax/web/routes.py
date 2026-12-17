@@ -7,7 +7,12 @@ token lives in an HttpOnly, SameSite=Lax cookie; every write is a POST.
 from __future__ import annotations
 
 import datetime as dt
+import io
+import os
 import re
+import sqlite3
+import tempfile
+import zipfile
 from collections.abc import Iterator
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -91,6 +96,7 @@ def _tax_name(code: str) -> str:
 templates.env.filters["money"] = _money
 templates.env.filters["taxname"] = _tax_name
 templates.env.filters["warning"] = _warning
+templates.env.globals["desktop_mode"] = lambda: os.environ.get("CPA_TAX_DESKTOP") == "1"
 templates.env.globals.update(STATE_NAMES=STATE_NAMES, ENTITY_NAMES=ENTITY_NAMES, EMPLOYMENT_NAMES=EMPLOYMENT_NAMES,
                              FREQ_NAMES=FREQ_NAMES, PERIODS=PERIODS, FILING_NAMES=FILING_NAMES, CON_TYPES=CON_TYPES,
                              PAY_METHODS=PAY_METHODS, STATES=sorted(SUPPORTED_STATES))
@@ -137,8 +143,17 @@ def current_client(session: Session, user: User, request: Request) -> Client:
 def render(request: Request, name: str, user: User | None = None, client: Client | None = None,
            status_code: int = 200, **ctx) -> HTMLResponse:
     flash = request.query_params.get("msg")
+    nav = name.split(".")[0]
+    ctx.setdefault("page_title", PAGE_TITLES.get(nav))
     return templates.TemplateResponse(request, name, {"user": user, "client": client, "flash": flash,
-                                                      "nav": name.split(".")[0], **ctx}, status_code=status_code)
+                                                      "nav": nav, **ctx}, status_code=status_code)
+
+
+PAGE_TITLES = {"home": "Home", "employees": "Employees", "employee_form": "Employee", "employee_detail": "Employee",
+               "payroll": "Payroll", "payroll_detail": "Pay run", "stub": "Pay stub", "contractors": "Contractors",
+               "contractor_detail": "Contractor", "taxes": "Taxes & filings", "filing": "Filing", "w2": "W-2",
+               "f941": "Form 941", "f1099": "1099-NEC", "state_report": "State report", "books": "Books",
+               "settings": "Settings", "login": "Sign in", "signup": "Create your account"}
 
 
 def go(path: str, msg: str | None = None) -> RedirectResponse:
@@ -191,7 +206,9 @@ async def signup(request: Request, session: Session = Depends(db)):
 
 
 @router.get("/login")
-def login_form(request: Request):
+def login_form(request: Request, session: Session = Depends(db)):
+    if desktop_mode() and session.scalar(select(User.id).limit(1)) is None:
+        return go("/app/signup")        # first start of the desktop app: nothing to sign in to yet
     return render(request, "login.html")
 
 
@@ -231,8 +248,20 @@ def home(request: Request, user: User = Depends(web_user), session: Session = De
     ytd_wages = sum((Decimal(s.gross) for r in session.scalars(select(PayRun).where(
         PayRun.client_id == client.id, PayRun.status == "approved", PayRun.pay_date >= dt.date(t.year, 1, 1)))
         for s in r.stubs), Decimal(0))
+    approved = session.scalar(select(PayRun.id).where(PayRun.client_id == client.id, PayRun.status == "approved")
+                              .limit(1))
+    filed = session.scalar(select(Deadline.id).where(Deadline.client_id == client.id, Deadline.status == "done")
+                           .limit(1))
+    setup = [
+        ("Add your company's EIN", "/app/settings", bool(client.ein_last4)),
+        ("Enter your state unemployment rate", "/app/settings",
+         any(a.sui_rate is not None for a in client.state_accounts)),
+        ("Add your first employee", "/app/employees/new", bool(emps)),
+        ("Run and approve your first payroll", "/app/payroll", approved is not None),
+        ("Pay or file your first tax item", "/app/taxes", filed is not None),
+    ]
     return render(request, "home.html", user, client, todo=todo, employees=emps, runs=runs, pl=pl,
-                  ytd_wages=ytd_wages, today=t, clients=svc.list_clients(session, user))
+                  ytd_wages=ytd_wages, today=t, clients=svc.list_clients(session, user), setup=setup)
 
 
 # ---------- employees ----------
@@ -649,7 +678,8 @@ def settings(request: Request, user: User = Depends(web_user), session: Session 
     client = current_client(session, user, request)
     users = list(session.scalars(select(User).where(User.firm_id == user.firm_id)))
     return render(request, "settings.html", user, client, users=users,
-                  sa={s.state: s for s in client.state_accounts}, new_token=request.query_params.get("token"))
+                  sa={s.state: s for s in client.state_accounts}, new_token=request.query_params.get("token"),
+                  data_folder=_data_folder(), can_manage_data=_can_manage_data(user))
 
 
 @router.post("/settings")
@@ -686,6 +716,80 @@ async def settings_invite(request: Request, user: User = Depends(web_user), sess
         session.rollback()
         return go("/app/settings", f"Invite failed: {e}")
     return go("/app/settings", f"Added {new.email}. Send them this temporary password to sign in: {temp}")
+
+
+# ---------- this computer (desktop app) ----------
+
+def desktop_mode() -> bool:
+    return os.environ.get("CPA_TAX_DESKTOP") == "1"
+
+
+def _data_folder() -> Path | None:
+    folder = os.environ.get("CPA_TAX_DATA_DIR")
+    return Path(folder) if folder and desktop_mode() else None
+
+
+def _can_manage_data(user: User) -> bool:
+    return user.role in ("business_owner", "cpa_admin")
+
+
+@router.post("/quit")
+def quit_app(request: Request, user: User = Depends(web_user)):
+    from cpa_tax import desktop
+
+    if not desktop_mode() or not desktop.request_quit():
+        return go("/app", "Quit only applies to the desktop app.")
+    return render(request, "quit.html", None, None)
+
+
+@router.get("/settings/backup")
+def settings_backup(user: User = Depends(web_user)):
+    from cpa_tax import desktop
+
+    folder = _data_folder()
+    if folder is None or not _can_manage_data(user):
+        return go("/app/settings", "Backups are made by the business owner in the desktop app.")
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / desktop.DB_FILE
+        src = sqlite3.connect(folder / desktop.DB_FILE)
+        dst = sqlite3.connect(copy)
+        with dst:
+            src.backup(dst)      # consistent copy even while the app is running
+        src.close()
+        dst.close()
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(copy, desktop.DB_FILE)
+            z.write(folder / desktop.KEY_FILE, desktop.KEY_FILE)
+            z.writestr("README.txt", "CPA Tax Platform backup. Keep this file private: it contains your "
+                       "payroll data and the key that unlocks SSNs and tax IDs.\n"
+                       "To restore: Settings > Restore from backup.\n")
+    name = f"cpa-tax-backup-{dt.date.today():%Y-%m-%d}.zip"
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.post("/settings/restore")
+async def settings_restore(request: Request, user: User = Depends(web_user)):
+    from cpa_tax import desktop
+
+    folder = _data_folder()
+    if folder is None or not _can_manage_data(user):
+        return go("/app/settings", "Restoring is done by the business owner in the desktop app.")
+    upload = (await request.form()).get("backup")
+    data = await upload.read() if upload is not None and hasattr(upload, "read") else b""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            names = set(z.namelist())
+            if not {desktop.DB_FILE, desktop.KEY_FILE} <= names:
+                raise zipfile.BadZipFile
+            if not z.read(desktop.DB_FILE).startswith(b"SQLite format 3"):
+                raise zipfile.BadZipFile
+    except zipfile.BadZipFile:
+        return go("/app/settings", "That file is not a CPA Tax Platform backup. Nothing was changed.")
+    (folder / desktop.RESTORE_FILE).write_bytes(data)
+    return go("/app/settings", "Backup received. Click Quit, then open the app again to finish restoring. "
+                               "Your current data is kept in a before-restore folder.")
 
 
 # ---------- errors ----------

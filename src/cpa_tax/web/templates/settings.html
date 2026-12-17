@@ -39,5 +39,24 @@
 </form>
 {% endif %}
 </section>
-<form method="post" action="/app/logout" class="noprint" style="margin-top:8px"><button class="btn" type="submit">Sign out</button></form>
+{% if data_folder %}
+<section class="card" id="data"><h2>Your data on this computer</h2>
+<p>Everything you enter is saved only on this computer, in <code class="path">{{ data_folder }}</code>. Nothing is sent to the internet.</p>
+{% if can_manage_data %}
+<h3>Back up</h3>
+<p class="sub">Download a backup at least once a month and after each payroll, and keep it somewhere safe such as a USB drive. The backup contains your payroll data and the key that unlocks SSNs and tax IDs, so treat it like a paper file of W-2s.</p>
+<div class="actions"><a class="btn primary" href="/app/settings/backup">Download backup</a></div>
+<h3>Restore from a backup</h3>
+<p class="sub">Use this on a new computer, or to go back to an earlier backup. Your current data is kept in a "before-restore" folder, so this can be undone.</p>
+<form method="post" action="/app/settings/restore" enctype="multipart/form-data" onsubmit="return confirm('Replace the data in this app with this backup the next time it starts?')">
+<div class="fields"><label class="f">Backup file (.zip)<input type="file" name="backup" accept=".zip" required></label></div>
+<div class="actions"><button class="btn" type="submit">Restore</button></div>
+</form>
+{% endif %}
+</section>
+{% endif %}
+<div class="actions noprint" style="margin-top:8px">
+<form method="post" action="/app/logout"><button class="btn" type="submit">Sign out</button></form>
+{% if desktop_mode() %}<form method="post" action="/app/quit" onsubmit="return confirm('Quit CPA Tax Platform? Your data is saved.')"><button class="btn" type="submit">Quit app</button></form>{% endif %}
+</div>
 {% endblock %}

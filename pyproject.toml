@@ -16,12 +16,19 @@ dependencies = [
     "fpdf2>=2.7",
 ]
 
+[project.scripts]
+cpa-tax-desktop = "cpa_tax.desktop:main"
+
 [dependency-groups]
 dev = [
     "pytest>=8",
     "httpx>=0.27",
     "ruff>=0.7",
     "pypdf>=7.4.0",
+]
+build = [
+    "pyinstaller>=6.11",
+    "pillow>=10",
 ]
 
 [build-system]
