@@ -43,6 +43,12 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
 form .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 16px}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:500}
 label.f small{font-weight:400;color:var(--muted)}
+/* Inside a field grid, each field spans three shared rows (label, input, hint) so inputs line up
+   across a row even when one label wraps or carries a hint. Hints sit under the input. */
+form .fields>label.f{display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:4px;align-content:start}
+form .fields>label.f>input,form .fields>label.f>select{align-self:start}
+form .fields>label.f>small{order:1;font-size:12px}
+fieldset .actions{column-gap:28px}
 input,select{font:inherit;min-height:42px;padding:0 10px;border:1px solid #CFCBBF;border-radius:8px;background:#fff;color:var(--ink);width:100%}
 input[type=checkbox]{width:18px;min-height:18px;height:18px}
 label.check{display:flex;gap:10px;align-items:flex-start;font-size:14px}
